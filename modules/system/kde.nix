@@ -544,6 +544,12 @@ in {
               "Places Icons Static Size" = 22;
             };
             "Notification Messages"."warnAboutRisksBeforeActingAsAdmin" = false;
+            # Dolphin defaults to SearchTool=Filenamesearch, a live crawler that
+            # follows symlinks: every Wine/Proton prefix's dosdevices/z: -> /
+            # drags a search in ~ through /proc, /nix/store, kio-fuse (which
+            # re-spawns nested searches) and the sshfs NAS, hanging Dolphin in
+            # D state on kio-fuse. Baloo answers from its index instead.
+            "Search"."SearchTool" = "Baloo";
             "PreviewSettings"."Plugins" = "appimagethumbnail,audiothumbnail,blenderthumbnail,comicbookthumbnail,cursorthumbnail,djvuthumbnail,ebookthumbnail,exrthumbnail,directorythumbnail,fontthumbnail,imagethumbnail,jpegthumbnail,kraorathumbnail,windowsexethumbnail,windowsimagethumbnail,mobithumbnail,opendocumentthumbnail,gsthumbnail,rawthumbnail,svgthumbnail,ffmpegthumbs";
             "VersionControl"."enabledPlugins" = "Git";
           };
