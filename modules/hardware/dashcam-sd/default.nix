@@ -29,10 +29,26 @@
       ${pkgs.libnotify}/bin/notify-send -a "Dashcam Backup" "$1" "$2"
     }
 
+    shopt -s nullglob
+
+    # udisks2 creates the mountpoint directory (which is what fires the path
+    # unit) a moment before the filesystem is mounted on it, and the mount
+    # itself raises no further event on the media root. Scanning straight away
+    # saw an empty directory, concluded "no dashcam card" and exited, so the
+    # card was never backed up. Wait (bounded) until every entry under the
+    # media root is a real mountpoint before scanning.
+    for _ in $(${pkgs.coreutils}/bin/seq 1 30); do
+      pending=0
+      for dir in "$MEDIA_ROOT"/*/; do
+        ${pkgs.util-linux}/bin/mountpoint -q "$dir" || pending=1
+      done
+      [ "$pending" -eq 0 ] && break
+      sleep 1
+    done
+
     # Scan every mounted removable volume for the dashcam's locked-clip folder.
     # Matching on structure (DCIM/Movie/RO) makes this independent of the volume
     # label, which the camera loses/changes on each reformat.
-    shopt -s nullglob
     found=0
     total_new=0
     total_failed=0
