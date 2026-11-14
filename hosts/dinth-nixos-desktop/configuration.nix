@@ -57,6 +57,7 @@
   logitech.enable = true;
   brio4k.enable = true;
   dashcam-sd.enable = true;
+  dashcam-sd.flytipWatch.enable = true; # scan parking clips for fly-tipping after each card backup
   printers.enable = true;
   weechat.enable = true;
   krdp.enable = true; # KDE RDP server sharing the live Plasma session (port 3389, LAN-only)

@@ -95,6 +95,54 @@
       notify "Backup Complete" "No new files to sync"
     fi
   '';
+
+  # Parking-mode footage is a ~2 fps time-lapse from a camera that does not
+  # move, so "someone left something behind" is a scene change that never
+  # reverts. flytip_watch.py finds those and writes an evidence bundle per hit;
+  # see its docstring for the method.
+  flytipPython = pkgs.python3.withPackages (p: [p.numpy p.opencv4]);
+  flytipOut = "/home/${primaryUsername}/Documents/Dashcam/flytipping";
+
+  flytipScript = pkgs.writeShellScript "dashcam-flytip" ''
+    set -euo pipefail
+
+    MEDIA_ROOT="${mediaRoot}"
+    OUT="${flytipOut}"
+    STATE="''${STATE_DIRECTORY:-$HOME/.local/state/dashcam-flytip}"
+    mkdir -p "$OUT" "$STATE"
+
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${toString primaryUid}/bus"
+    notify() {
+      ${pkgs.libnotify}/bin/notify-send -a "Dashcam fly-tipping watch" "$@"
+    }
+
+    shopt -s nullglob
+    for card in "$MEDIA_ROOT"/*/; do
+      src="''${card}DCIM/Movie"
+      [ -d "$src" ] || continue
+
+      # Reads straight off the card (a night is several GB; only the hits are
+      # copied). Pulling the card mid-scan fails the run without touching the
+      # state file, so those clips are picked up again on the next insert.
+      if ! ${flytipPython}/bin/python3 ${./flytip_watch.py} "$src" \
+        --out "$OUT" --state "$STATE/scanned.json" \
+        --ffmpeg ${lib.getExe pkgs.ffmpeg-headless} \
+        ${lib.escapeShellArgs cfg.flytipWatch.extraArgs}; then
+        notify -u critical "Parking scan failed" \
+          "Card removed too early? Re-insert it to finish the scan."
+        exit 1
+      fi
+
+      clips=$(${lib.getExe pkgs.jq} '.clips' "$OUT/last-run.json")
+      hits=$(${lib.getExe pkgs.jq} '[.events[] | select(.suspicious)] | length' "$OUT/last-run.json")
+      if [ "$hits" -gt 0 ]; then
+        notify -u critical "$hits scene change(s) to review" \
+          "Something appeared or vanished and stayed that way in $clips parking clip(s).\nOpen $OUT/index.html"
+      elif [ "$clips" -gt 0 ]; then
+        notify "Parking footage scanned" "$clips clip(s), nothing left behind."
+      fi
+    done
+  '';
 in {
   options = {
     dashcam-sd = {
@@ -102,6 +150,30 @@ in {
         type = lib.types.bool;
         default = false;
         description = "Enable automatic dashcam SD card backup";
+      };
+
+      flytipWatch = {
+        enable = mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = ''
+            After each card backup, scan the parking-mode clips on the card
+            for objects that were left in view and stayed there (fly-tipping),
+            and save before/after stills plus the original clip of each hit
+            under ~/Documents/Dashcam/flytipping.
+          '';
+        };
+
+        extraArgs = mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [];
+          example = ["--vlm-url" "http://10.10.1.13:11434/v1" "--vlm-model" "gemma4:26b"];
+          description = ''
+            Extra flytip_watch.py arguments (thresholds, vision-LLM triage).
+            Triage is off by default: on night footage the small local models
+            tried (gemma4:12b) called most light changes "dumped objects".
+          '';
+        };
       };
     };
   };
@@ -132,6 +204,26 @@ in {
         # so the desktop stays responsive while footage copies.
         IOSchedulingClass = "idle";
         Nice = 19;
+      };
+      # Chained rather than given its own path unit: the backup already waits
+      # for the card to be mounted, and the two should not fight over the SD
+      # reader.
+      onSuccess = lib.optionals cfg.flytipWatch.enable ["dashcam-flytip.service"];
+    };
+
+    systemd.services.dashcam-flytip = mkIf cfg.flytipWatch.enable {
+      description = "Scan dashcam parking footage for fly-tipping";
+
+      serviceConfig = {
+        Type = "oneshot";
+        User = primaryUsername;
+        ExecStart = flytipScript;
+        StateDirectory = "dashcam-flytip";
+        # Decoding a night of footage takes a few minutes of all cores; keep
+        # it strictly behind whatever the desktop is doing.
+        IOSchedulingClass = "idle";
+        Nice = 19;
+        CPUWeight = 20;
       };
     };
   };
