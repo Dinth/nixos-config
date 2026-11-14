@@ -136,6 +136,13 @@ def changed_regions(before, after, raw_before, raw_after, mask, args):
         peak = float(max(raw_before[y : y + h, x : x + w].max(), raw_after[y : y + h, x : x + w].max()))
         if not args.min_peak <= peak <= args.max_peak:
             continue  # too dark to show anything, or a light source
+        # A patch that merely got brighter or dimmer keeps its pattern; a new
+        # object replaces it. Drop near-perfect before/after correlation.
+        px, py = max(6, w // 2), max(6, h // 2)
+        sl = np.s_[max(y - py, 0) : y + h + py, max(x - px, 0) : x + w + px]
+        p, q = before[sl] - before[sl].mean(), after[sl] - after[sl].mean()
+        if float((p * q).sum()) > args.max_similarity * float(np.linalg.norm(p) * np.linalg.norm(q)):
+            continue
         boxes.append((int(x), int(y), int(w), int(h), peak, int(area)))
     return boxes
 
@@ -486,6 +493,7 @@ def main() -> int:
     ap.add_argument("--include-unconfirmed", action="store_true", help="also report changes seen for less than --min-persist")
     ap.add_argument("--min-peak", type=float, default=64, help="ignore spots darker than this in both states")
     ap.add_argument("--max-peak", type=float, default=235, help="ignore spots this bright in either state (lights)")
+    ap.add_argument("--max-similarity", type=float, default=0.95, help="before/after correlation above which a spot is only a lighting change")
     ap.add_argument("--min-area", type=int, default=60, help="px at 640x360")
     ap.add_argument("--max-area-frac", type=float, default=0.35)
     ap.add_argument("--osd-top", type=float, default=0.93)

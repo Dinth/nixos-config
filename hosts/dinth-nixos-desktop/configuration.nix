@@ -57,7 +57,11 @@
   logitech.enable = true;
   brio4k.enable = true;
   dashcam-sd.enable = true;
-  dashcam-sd.flytipWatch.enable = true; # scan parking clips for fly-tipping after each card backup
+  # Scan parking clips for fly-tipping after each card backup; hits are
+  # triaged by a vision model on the local llama-server (weights + mmproj in
+  # ~/Models, preset in ~/Models/models.ini).
+  dashcam-sd.flytipWatch.enable = true;
+  dashcam-sd.flytipWatch.triageModel = "Qwen3.5-9B-Q6_K";
   printers.enable = true;
   weechat.enable = true;
   krdp.enable = true; # KDE RDP server sharing the live Plasma session (port 3389, LAN-only)

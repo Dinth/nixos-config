@@ -101,6 +101,12 @@
   # reverts. flytip_watch.py finds those and writes an evidence bundle per hit;
   # see its docstring for the method.
   flytipPython = pkgs.python3.withPackages (p: [p.numpy p.opencv4]);
+  flytipTriageArgs = lib.optionals (cfg.flytipWatch.triageModel != null) [
+    "--vlm-url"
+    "http://127.0.0.1:${toString config.llamaCpp.port}/v1"
+    "--vlm-model"
+    cfg.flytipWatch.triageModel
+  ];
   flytipOut = "/home/${primaryUsername}/Documents/Dashcam/flytipping";
 
   flytipScript = pkgs.writeShellScript "dashcam-flytip" ''
@@ -127,7 +133,7 @@
       if ! ${flytipPython}/bin/python3 ${./flytip_watch.py} "$src" \
         --out "$OUT" --state "$STATE/scanned.json" \
         --ffmpeg ${lib.getExe pkgs.ffmpeg-headless} \
-        ${lib.escapeShellArgs cfg.flytipWatch.extraArgs}; then
+        ${lib.escapeShellArgs (flytipTriageArgs ++ cfg.flytipWatch.extraArgs)}; then
         notify -u critical "Parking scan failed" \
           "Card removed too early? Re-insert it to finish the scan."
         exit 1
@@ -136,7 +142,7 @@
       clips=$(${lib.getExe pkgs.jq} '.clips' "$OUT/last-run.json")
       hits=$(${lib.getExe pkgs.jq} '[.events[] | select(.suspicious)] | length' "$OUT/last-run.json")
       if [ "$hits" -gt 0 ]; then
-        notify -u critical "$hits scene change(s) to review" \
+        notify -u critical "$hits possible fly-tip(s) to review" \
           "Something appeared or vanished and stayed that way in $clips parking clip(s).\nOpen $OUT/index.html"
       elif [ "$clips" -gt 0 ]; then
         notify "Parking footage scanned" "$clips clip(s), nothing left behind."
@@ -164,21 +170,43 @@ in {
           '';
         };
 
+        triageModel = mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "Qwen3.5-9B-Q6_K";
+          description = ''
+            Vision model id on this machine's llama-server (llamaCpp module)
+            that looks at each hit and separates dumped objects from lights,
+            shadows and vehicles; only the former raise a notification. Must
+            have an mmproj configured in the llama-server preset file. null
+            skips triage and reports every hit.
+
+            Stays on this machine on purpose: the stills show the street and
+            its residents. On the sample night Qwen3.5-9B cleared 16 of 20
+            false hits and kept 15 of 15 pasted-in test objects, ~4 s each;
+            gemma4:12b called most light changes dumped objects. Loading it
+            evicts whatever model llama-server had resident (--models-max 1).
+          '';
+        };
+
         extraArgs = mkOption {
           type = lib.types.listOf lib.types.str;
           default = [];
-          example = ["--vlm-url" "http://10.10.1.13:11434/v1" "--vlm-model" "gemma4:26b"];
-          description = ''
-            Extra flytip_watch.py arguments (thresholds, vision-LLM triage).
-            Triage is off by default: on night footage the small local models
-            tried (gemma4:12b) called most light changes "dumped objects".
-          '';
+          example = ["--min-persist" "300"];
+          description = "Extra flytip_watch.py arguments (thresholds; see --help).";
         };
       };
     };
   };
 
   config = mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = cfg.flytipWatch.triageModel == null || (config.llamaCpp.enable or false);
+        message = "dashcam-sd.flytipWatch.triageModel needs llamaCpp.enable (triage runs on the local llama-server).";
+      }
+    ];
+
     # Watch the media root rather than a label-specific path; udisks2 mounts
     # don't create system-level .mount units, so a systemd.path watching for
     # new entries under the media root is the reliable trigger. PathModified
