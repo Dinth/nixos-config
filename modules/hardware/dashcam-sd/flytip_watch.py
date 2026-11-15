@@ -37,6 +37,7 @@ import numpy as np
 
 NAME_RE = re.compile(r"(\d{4})_(\d{4})_(\d{6})_(\d+)P([FR])\.MP4$", re.I)
 W, H = 640, 360  # analysis resolution
+GRID = 8  # px per cell of the coarse motion maps
 
 
 @dataclasses.dataclass
@@ -58,6 +59,9 @@ class Keyframe:
     last: int  # frame index of the last frame in the run
     time: dt.datetime
     busy: list  # [(clip, idx, motion)] busiest frames since the previous keyframe
+    # [(clip, idx, grid)]: where things moved in each non-quiet frame since the
+    # previous keyframe, as a coarse GRID-cell boolean map.
+    moves: list = dataclasses.field(default_factory=list)
 
 
 def parse_clip(path: pathlib.Path) -> Clip | None:
@@ -178,6 +182,37 @@ def box_holds(before, after, now, box) -> bool:
     return float((cur * step).sum()) / (ns * nc) >= 0.5 and 0.4 <= nc / ns <= 3.0
 
 
+def activity_near(moves, box, args):
+    """Frames in which something moved up to and around a changed spot.
+
+    Waste does not arrive by itself: somebody walks or drives up, stays a
+    moment and leaves. That shows as movement next to the spot (not only on
+    it) over several frames. A lamp or window switching, a shadow shifting or
+    the exposure stepping changes the spot itself in a single frame with
+    nothing moving around it, which is what this rejects.
+
+    Returns the (clip, idx, strength) of qualifying frames, strongest first,
+    or [] when the change happened with nobody there.
+    """
+    x, y, w, h = box[:4]
+    gh, gw = H // GRID, W // GRID
+    bx0, by0 = x // GRID, y // GRID
+    bx1, by1 = (x + w) // GRID + 1, (y + h) // GRID + 1
+    r = max(args.activity_radius // GRID, max(bx1 - bx0, by1 - by0))
+    nx0, ny0, nx1, ny1 = max(bx0 - r, 0), max(by0 - r, 0), min(bx1 + r, gw), min(by1 + r, gh)
+    around = np.zeros((gh, gw), bool)
+    around[ny0:ny1, nx0:nx1] = True
+    around[max(by0 - 1, 0) : by1 + 1, max(bx0 - 1, 0) : bx1 + 1] = False  # the spot itself
+    hits = []
+    for clip, idx, cells in moves:
+        n = int((cells & around).sum())
+        if n >= args.activity_cells:
+            hits.append((clip, idx, n))
+    if len(hits) < args.min_activity:
+        return []
+    return sorted(hits, key=lambda t: -t[2])
+
+
 class Session:
     """One camera's view while the car stays parked in one spot.
 
@@ -193,6 +228,7 @@ class Session:
         self.prev = None
         self.quiet = []  # [(idx, blurred frame)]
         self.busy = []
+        self.moves = []
         self.keys: list[Keyframe] = []
         self.since_key = 10**9
         self.dirty = True  # motion seen since the last keyframe
@@ -206,11 +242,15 @@ class Session:
             return
         diff = cv2.absdiff(g, self.prev)
         self.prev = g
-        motion = float(((diff > a.motion_thresh) & (self.mask > 0)).mean())
+        moving = (diff > a.motion_thresh) & (self.mask > 0)
+        motion = float(moving.mean())
         self.since_key += 1
         if motion > a.motion_frac:
             self.quiet = []
             self.dirty = True
+            if len(self.moves) < a.max_moves:
+                cells = moving.reshape(H // GRID, GRID, W // GRID, GRID).sum(axis=(1, 3)) >= 4
+                self.moves.append((clip, idx, cells))
             self.busy.append((clip, idx, motion))
             if len(self.busy) > 64:  # keep the busiest, bounded
                 self.busy = sorted(self.busy, key=lambda t: -t[2])[:32]
@@ -224,9 +264,12 @@ class Session:
             img = np.median(np.stack([f for _, f in self.quiet]), axis=0).astype(np.uint8)
             first = self.quiet[0][0]
             self.keys.append(
-                Keyframe(img, clip, first, idx, real_time(clip, first, a.capture_fps), self.busy)
+                Keyframe(
+                    img, clip, first, idx, real_time(clip, first, a.capture_fps), self.busy, self.moves
+                )
             )
             self.busy = []
+            self.moves = []
             self.dirty = False
             self.since_key = 0
         self.quiet = []
@@ -248,6 +291,7 @@ class Session:
             offsets = {j: level[j] - level[i] for j in range(max(0, i - a.stable_keys), len(keys))}
             observed = (keys[-1].time - keys[i + 1].time).total_seconds()
             kept = []
+            active = []
             for b in boxes:
                 # The spot must have been stable beforehand ...
                 past = range(max(0, i - a.stable_keys), i)
@@ -256,13 +300,19 @@ class Session:
                     continue
                 # ... and keep showing the same change in (nearly) every later keyframe.
                 hits = sum(box_holds(blur[i], blur[i + 1], blur[j], b) for j in later)
-                if hits >= a.persist_frac * len(later):
+                if hits < a.persist_frac * len(later):
+                    continue
+                seen = activity_near(keys[i + 1].moves, b, a)
+                if seen or a.no_activity_check:
                     kept.append(b)
+                    active += seen
             if kept and (observed >= a.min_persist or a.include_unconfirmed):
                 info = {
                     "observed_after_s": observed,
                     "confirmed_persistent": observed >= a.min_persist,
                     "later_keyframes": len(later),
+                    "activity_frames": len({(c.path.name, n) for c, n, _ in active}),
+                    "_active": active,
                 }
                 yield keys[i], keys[i + 1], keys[-1], kept, info
 
@@ -291,22 +341,17 @@ def crop_triptych(stills: dict, box) -> np.ndarray | None:
     return np.hstack(row)
 
 
-def vlm_triage(image: np.ndarray, args) -> dict:
-    """Ask a vision LLM what changed in a triptych; returns its parsed verdict."""
-    ok, jpg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 90])
-    b64 = base64.b64encode(jpg.tobytes()).decode()
+def vlm_triage(images: list[np.ndarray], args) -> dict:
+    """Ask a vision LLM what happened at a spot; returns its parsed verdict."""
+    content = [{"type": "text", "text": args.vlm_prompt}]
+    for image in images:
+        ok, jpg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        b64 = base64.b64encode(jpg.tobytes()).decode()
+        content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
     body = {
         "model": args.vlm_model,
         "temperature": 0,
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": args.vlm_prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-                ],
-            }
-        ],
+        "messages": [{"role": "user", "content": content}],
     }
     req = urllib.request.Request(
         args.vlm_url.rstrip("/") + "/chat/completions",
@@ -324,21 +369,26 @@ def vlm_triage(image: np.ndarray, args) -> dict:
 
 VLM_PROMPT = (
     "You are reviewing night-time stills from a parked car's dashcam, looking for "
-    "fly-tipping: waste such as bin bags, boxes, furniture, mattresses, rubble or "
-    "tyres left on the ground, verge or pavement. The image shows the same spot "
-    "three times: BEFORE (left), AFTER (middle) and LATER the same night (right). "
-    "Something in the centre of the view changed between BEFORE and AFTER. First "
-    "describe exactly what differs, then classify it. Reply with JSON only: "
-    '{"change": "<one sentence>", "verdict": "dumped_object"|"vehicle"|"light"|'
-    '"person"|"moved_object"|"nothing_visible", "confidence": <0-1>}. '
-    '"light" covers lamps, windows, headlights, reflections or shadows appearing '
-    'or disappearing. "moved_object" is something already present that shifted '
-    "(a banner, a bin, a branch). Answer dumped_object only when a new physical "
-    "object is clearly resting on the ground in both AFTER and LATER and absent "
-    "in BEFORE; if you cannot see a distinct new object, do not guess it."
+    "fly-tipping or littering: waste such as bin bags, boxes, furniture, "
+    "mattresses, rubble or tyres left on the ground, verge or pavement. "
+    "Image 1 shows one spot three times: BEFORE (left), AFTER (middle) and LATER "
+    "the same night (right); something in the centre changed between BEFORE and "
+    "AFTER. Image 2, if present, is a grid of whole-scene frames captured in "
+    "between, while something was moving near that spot. Describe who or what "
+    "was there and what differs afterwards, then classify. Reply with JSON only: "
+    '{"activity": "<who/what was at the spot, one sentence>", "change": "<what '
+    'differs afterwards, one sentence>", "verdict": "dumped_object"|'
+    '"person_no_object"|"vehicle"|"light"|"moved_object"|"nothing_visible", '
+    '"confidence": <0-1>}. '
+    '"dumped_object": a new physical object is resting on the ground in both '
+    "AFTER and LATER that was absent in BEFORE. "
+    '"person_no_object": a person was at the spot but nothing new is visible '
+    'afterwards. "vehicle": a vehicle arrived, left or moved. "light": only '
+    "lamps, windows, headlights, reflections or shadows changed. If you cannot "
+    "see a distinct new object, do not guess one."
 )
 
-SUSPICIOUS = {"dumped_object", "unclear"}
+SUSPICIOUS = {"dumped_object", "person_no_object", "unclear"}
 
 
 def scan_camera(clips: list[Clip], args, mask) -> list[Session]:
@@ -387,7 +437,22 @@ def write_event(before, after, latest, boxes, info, args) -> dict | None:
             cv2.rectangle(marked, p1, p2, (0, 0, 255), 3)
         cv2.imwrite(str(d / "where.jpg"), marked)
 
-    # One zoomed before/after/latest strip per changed spot (largest first).
+    # Filmstrip: the frames with the most going on between the two states.
+    # Prefer frames with movement right by the spot over the globally busiest.
+    seen = {(c.path.name, n): (c, n, m) for c, n, m in info.pop("_active", [])}
+    ranked = sorted(seen.values(), key=lambda t: -t[2]) or sorted(after.busy, key=lambda t: -t[2])
+    picks = sorted(ranked[:6], key=lambda t: (t[0].start, t[1]))
+    tiles = [t for t in (grab(c, i, args.ffmpeg) for c, i, _ in picks) if t is not None]
+    strip = None
+    if tiles:
+        tiles = [cv2.resize(t, (960, 540)) for t in tiles]
+        while len(tiles) % 3:
+            tiles.append(np.zeros_like(tiles[0]))
+        strip = np.vstack([np.hstack(tiles[i : i + 3]) for i in range(0, len(tiles), 3)])
+        cv2.imwrite(str(d / "during.jpg"), strip)
+
+    # One zoomed before/after/latest strip per changed spot (largest first),
+    # judged together with the frames of whoever was there.
     verdicts = []
     for n, box in enumerate(sorted(boxes, key=lambda b: -b[5])[: args.max_spots]):
         trip = crop_triptych(stills, box)
@@ -395,17 +460,10 @@ def write_event(before, after, latest, boxes, info, args) -> dict | None:
             continue
         cv2.imwrite(str(d / f"spot{n}.jpg"), trip)
         if args.vlm_url:
-            verdicts.append(vlm_triage(trip, args))
-
-    # Filmstrip: the frames with the most going on between the two states.
-    picks = sorted(sorted(after.busy, key=lambda t: -t[2])[:6], key=lambda t: (t[0].start, t[1]))
-    tiles = [t for t in (grab(c, i, args.ffmpeg) for c, i, _ in picks) if t is not None]
-    if tiles:
-        tiles = [cv2.resize(t, (960, 540)) for t in tiles]
-        while len(tiles) % 3:
-            tiles.append(np.zeros_like(tiles[0]))
-        strip = np.vstack([np.hstack(tiles[i : i + 3]) for i in range(0, len(tiles), 3)])
-        cv2.imwrite(str(d / "during.jpg"), strip)
+            images = [trip]
+            if strip is not None:
+                images.append(cv2.resize(strip, (1344, strip.shape[0] * 1344 // strip.shape[1])))
+            verdicts.append(vlm_triage(images, args))
 
     # The original footage of the activity, stream-copied (no re-encode).
     if before.clip is after.clip:
@@ -445,30 +503,35 @@ def write_index(out: pathlib.Path):
         except ValueError:
             continue
     events.sort(key=lambda e: e["start"], reverse=True)
-    rows = []
+    flagged, cleared = [], []
     for e in events:
         d = html.escape(e["id"])
-        note = "; ".join(
-            html.escape(f'{v.get("verdict")}: {v.get("change", "")}') for v in e.get("triage", [])
+        note = "<br>".join(
+            html.escape(f'{v.get("verdict")}: {v.get("activity", "")} {v.get("change", "")}')
+            for v in e.get("triage", [])
         )
-        spots = "".join(
+        imgs = "".join(
             f'<a href="{d}/where.jpg"><img loading="lazy" src="{d}/{p.name}"></a>'
             for p in sorted((out / e["id"]).glob("spot*.jpg"))
         )
-        flag = "" if e.get("suspicious", True) else ' class="dim"'
-        rows.append(
-            f'<section{flag}><h2>{html.escape(e["start"].replace("T", " "))} &middot; {e["camera"]}'
-            f' <small><a href="{d}/event.mp4">clip</a> <a href="{d}/during.jpg">activity</a>'
-            f' <a href="{d}/">files</a></small></h2><p>{note}</p>{spots}</section>'
+        if (out / e["id"] / "during.jpg").exists():
+            imgs += f'<a href="{d}/during.jpg"><img loading="lazy" src="{d}/during.jpg"></a>'
+        row = (
+            f'<section><h2>{html.escape(e["start"].replace("T", " "))} &middot; {e["camera"]}'
+            f' <small><a href="{d}/event.mp4">clip</a> <a href="{d}/">files</a></small></h2>'
+            f"<p>{note}</p>{imgs}</section>"
         )
+        (flagged if e.get("suspicious", True) else cleared).append(row)
     page = (
-        "<!doctype html><meta charset=utf-8><title>Dashcam: left-behind objects</title>"
-        "<style>body{background:#111;color:#ddd;font:14px sans-serif;margin:16px}"
+        "<!doctype html><meta charset=utf-8><title>Dashcam: possible fly-tipping</title>"
+        "<style>body{background:#111;color:#ddd;font:14px sans-serif;margin:16px;max-width:1344px}"
         "img{max-width:100%;display:block;margin:4px 0}a{color:#8cf}h2{font-size:15px;margin:18px 0 2px}"
-        ".dim{opacity:.45}small{font-weight:normal;margin-left:8px}</style>"
-        "<h1>Things that appeared (or vanished) and stayed</h1>"
-        "<p>Each strip: before / after / end of that parking session. Click for the full frame.</p>"
-        + "".join(rows)
+        "small{font-weight:normal;margin-left:8px}details{margin-top:32px;opacity:.6}</style>"
+        "<h1>Possible fly-tipping</h1>"
+        "<p>Someone was at a spot and it looked different afterwards. Top strip: the spot before / "
+        "after / at the end of that parking session. Below it: frames of whoever was there.</p>"
+        + ("".join(flagged) or "<p>Nothing flagged.</p>")
+        + (f"<details><summary>{len(cleared)} cleared by triage</summary>{''.join(cleared)}</details>" if cleared else "")
     )
     (out / "index.html").write_text(page)
 
@@ -494,6 +557,11 @@ def main() -> int:
     ap.add_argument("--min-peak", type=float, default=64, help="ignore spots darker than this in both states")
     ap.add_argument("--max-peak", type=float, default=235, help="ignore spots this bright in either state (lights)")
     ap.add_argument("--max-similarity", type=float, default=0.95, help="before/after correlation above which a spot is only a lighting change")
+    ap.add_argument("--min-activity", type=int, default=3, help="frames with movement next to a spot for it to count")
+    ap.add_argument("--activity-radius", type=int, default=48, help="px (at 640x360) around a spot searched for movement")
+    ap.add_argument("--activity-cells", type=int, default=2, help="moving 8px cells next to the spot for a frame to count")
+    ap.add_argument("--max-moves", type=int, default=1200, help="motion maps kept per gap between keyframes")
+    ap.add_argument("--no-activity-check", action="store_true", help="also report changes nobody was seen making")
     ap.add_argument("--min-area", type=int, default=60, help="px at 640x360")
     ap.add_argument("--max-area-frac", type=float, default=0.35)
     ap.add_argument("--osd-top", type=float, default=0.93)
