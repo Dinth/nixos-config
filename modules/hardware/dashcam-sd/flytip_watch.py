@@ -388,7 +388,7 @@ VLM_PROMPT = (
     "see a distinct new object, do not guess one."
 )
 
-SUSPICIOUS = {"dumped_object", "person_no_object", "unclear"}
+SUSPICIOUS = {"dumped_object", "unclear"}
 
 
 def scan_camera(clips: list[Clip], args, mask) -> list[Session]:
