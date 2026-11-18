@@ -281,6 +281,12 @@ class Session:
         blur = [cv2.GaussianBlur(k.img, (0, 0), 2).astype(np.float32) for k in keys]
         m = self.mask > 0
         level = [float(np.median(b[m])) for b in blur]
+        # How often each pixel changed between consecutive keyframes over the
+        # whole session. Trees in the wind, the sky and rain on the glass
+        # change again and again; a dumped object changes its spot once.
+        churn = np.zeros(blur[0].shape, np.float32) if blur else None
+        for j in range(len(blur) - 1):
+            churn += np.abs(blur[j + 1] - blur[j] - (level[j + 1] - level[j])) > a.diff_thresh
         for i in range(len(keys) - 1):
             boxes = changed_regions(blur[i], blur[i + 1], keys[i].img, keys[i + 1].img, self.mask, a)
             if not boxes:
@@ -293,6 +299,18 @@ class Session:
             kept = []
             active = []
             for b in boxes:
+                # Only the ground can be fly-tipped: skip spots up in the sky,
+                # treetops and house fronts, and (front camera) our own bonnet,
+                # which mirrors the sky.
+                x, y, w, h = b[:4]
+                cy = (y + h / 2) / H
+                floor = a.bonnet_line if keys[i].clip.cam == "F" else 1.0
+                if not a.horizon <= cy <= floor:
+                    continue
+                # Changes other than this step at the spot, over the session.
+                c = float(churn[y : y + h, x : x + w].mean()) - 1
+                if c > a.max_churn:
+                    continue
                 # The spot must have been stable beforehand ...
                 past = range(max(0, i - a.stable_keys), i)
                 flicker = sum(box_changed(blur[i], blur[j], b, offsets[j], a) for j in past)
@@ -368,27 +386,30 @@ def vlm_triage(images: list[np.ndarray], args) -> dict:
 
 
 VLM_PROMPT = (
-    "You are reviewing night-time stills from a parked car's dashcam, looking for "
-    "fly-tipping or littering: waste such as bin bags, boxes, furniture, "
+    "You are reviewing stills from a parked car's dashcam (day or night), looking "
+    "for fly-tipping or littering: waste such as bin bags, boxes, furniture, "
     "mattresses, rubble or tyres left on the ground, verge or pavement. "
     "Image 1 shows one spot three times: BEFORE (left), AFTER (middle) and LATER "
-    "the same night (right); something in the centre changed between BEFORE and "
-    "AFTER. Image 2, if present, is a grid of whole-scene frames captured in "
-    "between, while something was moving near that spot. Describe who or what "
-    "was there and what differs afterwards, then classify. Reply with JSON only: "
+    "(right); something in the centre changed between BEFORE and AFTER. Image 2, "
+    "if present, is a grid of whole-scene frames captured in between, while "
+    "something was moving near that spot. Most of these changes are harmless, so "
+    "be sceptical. Describe who or what was there and what differs afterwards, "
+    "then classify. Reply with JSON only: "
     '{"activity": "<who/what was at the spot, one sentence>", "change": "<what '
     'differs afterwards, one sentence>", "verdict": "dumped_object"|'
-    '"person_no_object"|"vehicle"|"light"|"moved_object"|"nothing_visible", '
-    '"confidence": <0-1>}. '
-    '"dumped_object": a new physical object is resting on the ground in both '
-    "AFTER and LATER that was absent in BEFORE. "
-    '"person_no_object": a person was at the spot but nothing new is visible '
-    'afterwards. "vehicle": a vehicle arrived, left or moved. "light": only '
-    "lamps, windows, headlights, reflections or shadows changed. If you cannot "
-    "see a distinct new object, do not guess one."
+    '"person_no_object"|"vehicle"|"light"|"shadow"|"unreadable"|"moved_object"|'
+    '"nothing_visible", "confidence": <0-1>}. '
+    '"dumped_object": an object with a clear outline, which you can name, is '
+    "resting on the ground in both AFTER and LATER and is absent in BEFORE. "
+    '"person_no_object": a person was at the spot but nothing new is left. '
+    '"vehicle": a vehicle arrived, left or moved. "light": lamps, windows, '
+    'headlights or reflections changed. "shadow": shade or sunlight moved. '
+    '"unreadable": the crops are too dark, grainy, blurred or wet to make out '
+    "objects. A darker or lighter patch, a smudge or grain is not an object. If "
+    "you cannot name a distinct new object, do not choose dumped_object."
 )
 
-SUSPICIOUS = {"dumped_object", "unclear"}
+SUSPICIOUS = {"dumped_object", "unclear"}  # unclear = triage failed; never drop those silently
 
 
 def scan_camera(clips: list[Clip], args, mask) -> list[Session]:
@@ -562,6 +583,9 @@ def main() -> int:
     ap.add_argument("--activity-cells", type=int, default=2, help="moving 8px cells next to the spot for a frame to count")
     ap.add_argument("--max-moves", type=int, default=1200, help="motion maps kept per gap between keyframes")
     ap.add_argument("--no-activity-check", action="store_true", help="also report changes nobody was seen making")
+    ap.add_argument("--horizon", type=float, default=0.45, help="fraction of the height above which spots are ignored (sky, trees)")
+    ap.add_argument("--bonnet-line", type=float, default=0.80, help="fraction of the height below which front-camera spots are ignored (own bonnet)")
+    ap.add_argument("--max-churn", type=float, default=3, help="other keyframe steps a spot may change in over the session")
     ap.add_argument("--min-area", type=int, default=60, help="px at 640x360")
     ap.add_argument("--max-area-frac", type=float, default=0.35)
     ap.add_argument("--osd-top", type=float, default=0.93)

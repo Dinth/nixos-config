@@ -184,9 +184,12 @@ in {
             skips triage and reports every hit.
 
             Stays on this machine on purpose: the stills show the street and
-            its residents. On the sample night Qwen3.5-9B cleared 16 of 20
-            false hits and kept 15 of 15 pasted-in test objects, ~4 s each;
-            gemma4:12b called most light changes dumped objects. Loading it
+            its residents. On four days of real parking footage (202 clips,
+            rain, day and night) Qwen3.5-9B cleared 19 of the 20 hits left
+            after the position/churn filters, and kept 12 of 15 pasted-in
+            test objects (missed: dark bags in dark rear shots, one
+            mattress), ~4 s each; gemma4:12b called most light changes
+            dumped objects. Loading it
             evicts whatever model llama-server had resident (--models-max 1).
           '';
         };
