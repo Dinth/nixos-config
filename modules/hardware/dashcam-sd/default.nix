@@ -124,12 +124,10 @@
 
     shopt -s nullglob
     for card in "$MEDIA_ROOT"/*/; do
-      # The A129 writes parking clips to DCIM/Parking (locked ones land in
-      # DCIM/Movie/RO), so scan all of DCIM; the script keeps only file names
-      # with the parking (P) marker. Gate on the RO folder the backup uses so
-      # other cards with a DCIM folder are left alone.
-      [ -d "''${card}DCIM/Movie/RO" ] || continue
-      src="''${card}DCIM"
+      # The A129 writes parking clips to DCIM/Parking. Locked parking clips
+      # in DCIM/Movie/RO are deliberately not scanned: those are kept by the
+      # backup anyway and were locked for a reason of their own.
+      src="''${card}DCIM/Parking"
 
       # Reads straight off the card (a night is several GB; only the hits are
       # copied). Pulling the card mid-scan fails the run without touching the
