@@ -45,6 +45,12 @@ setup_umo() {
       download cache:       press Enter for the default (~/.cache/umomwd)
 EOF
   umo setup
+  # umo setup also registers its own umo.desktop as the nxm:// handler. The
+  # handler is already declared by home-manager (umo-nxm.desktop); two
+  # claimants make KDE ask which app to use on every Nexus link, so drop
+  # umo's copy and point the defaults back at the declared one.
+  rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/umo.desktop"
+  xdg-mime default umo-nxm.desktop x-scheme-handler/nxm x-scheme-handler/momw
 }
 
 require_morrowind

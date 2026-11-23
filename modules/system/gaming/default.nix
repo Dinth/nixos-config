@@ -158,7 +158,7 @@
 
   openmwModlist = pkgs.writeShellApplication {
     name = "openmw-modlist";
-    runtimeInputs = [momwToolsPack pkgs.openmw pkgs.coreutils];
+    runtimeInputs = [momwToolsPack pkgs.openmw pkgs.coreutils pkgs.xdg-utils];
     text =
       builtins.replaceStrings
       ["@modList@" "@modsDir@" "@morrowindDir@" "@configuratorCfg@"]
