@@ -166,6 +166,17 @@
       (builtins.readFile ./openmw-modlist.sh);
   };
 
+  # Vanilla openmw.cfg as soon as Morrowind is imported, so OpenMW starts
+  # without its wizard before the mod list is installed (run after
+  # gog-game-data, below).
+  openmwVanillaConfig = pkgs.writeShellApplication {
+    name = "openmw-vanilla-config";
+    runtimeInputs = [pkgs.openmw pkgs.coreutils pkgs.gnugrep];
+    text =
+      builtins.replaceStrings ["@morrowindDir@"] [morrowindDir]
+      (builtins.readFile ./openmw-vanilla-config.sh);
+  };
+
   # --- Daggerfall Unity ---------------------------------------------------
   # Daggerfall is freeware, but Bethesda's own download (DFInstall.zip) is the
   # raw CD, whose ARENA2 lacks the ARCH3D.BSA and DAGGER.SND its DOS installer
@@ -500,12 +511,17 @@ in {
       # gog-game-data` re-runs it after dropping a new installer on the NAS.
       home-manager.users.${primaryUsername} = {
         systemd.user.services.gog-game-data = {
-          Unit.Description = "Import GOG/Steam game data for DamnationX and VCMI";
+          Unit.Description = "Import GOG/Steam game data for DamnationX, VCMI and OpenMW";
           Service = {
             Type = "oneshot";
             ExecStart = lib.getExe gogGameData;
-            # Enable a freshly imported hd-edition mod without waiting for a rebuild.
-            ExecStartPost = "${lib.getExe vcmiConfig} ${vcmiPresets}";
+            ExecStartPost =
+              [
+                # Enable a freshly imported hd-edition mod without waiting for a rebuild.
+                "${lib.getExe vcmiConfig} ${vcmiPresets}"
+              ]
+              # Morrowind is only imported on full gaming hosts.
+              ++ lib.optional cfg.enable (lib.getExe openmwVanillaConfig);
             TimeoutStartSec = "30min";
           };
           Install.WantedBy = ["default.target"];
