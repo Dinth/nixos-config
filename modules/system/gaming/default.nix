@@ -18,8 +18,17 @@
     runtimeInputs = with pkgs; [coreutils findutils innoextract jq];
     text =
       builtins.replaceStrings
-      ["@gogLibrary@" "@heroes3Language@"]
-      [cfg.gogLibrary cfg.heroes3Language]
+      ["@gogLibrary@" "@heroes3Language@" "@importMorrowind@"]
+      [
+        cfg.gogLibrary
+        cfg.heroes3Language
+        # Morrowind feeds OpenMW, which is only set up on full gaming hosts.
+        (
+          if cfg.enable && !isDarwin
+          then "1"
+          else "0"
+        )
+      ]
       (builtins.readFile ./gog-game-data.sh);
   };
 
@@ -114,6 +123,156 @@
     runtimeInputs = with pkgs; [coreutils jq];
     text = builtins.readFile ./vcmi-config.sh;
   };
+
+  primaryHome = config.users.users.${primaryUsername}.home;
+
+  # --- OpenMW (Morrowind) -------------------------------------------------
+  # Mods come from a Modding-OpenMW.com curated list rather than a hand-made
+  # one: those lists are maintained and load-order tested as a whole for the
+  # current OpenMW release, which a hand-picked set of 600 mods could never
+  # be. umo fetches them (Nexus Mods without Premium: one "Slow download"
+  # click per file), momw-configurator turns the list into openmw.cfg and
+  # runs its tools. Morrowind itself is unpacked from the GOG installer by
+  # gog-game-data (import_morrowind).
+  morrowindDir = "${primaryHome}/.local/share/morrowind";
+  openmwModsDir = "${primaryHome}/Games/OpenMWMods";
+  momwToolsPack = pkgs.callPackage ./momw-tools-pack.nix {};
+
+  # Given to momw-configurator with --cfg. With every path filled in it skips
+  # its interactive setup (command line flags alone do not), and as a store
+  # file it cannot drift.
+  momwConfiguratorCfg = (pkgs.formats.toml {}).generate "momw-configurator.toml" {
+    FilePaths = {
+      DeltaPluginExe = lib.getExe' momwToolsPack "delta_plugin";
+      GoCoverifyExe = lib.getExe' momwToolsPack "gocoverify";
+      LumenaireExe = lib.getExe' momwToolsPack "lumenaire";
+      ValidatorExe = lib.getExe' momwToolsPack "openmw-validator";
+      IniImporterExe = lib.getExe' pkgs.openmw "openmw-iniimporter";
+      NavmeshtoolExe = lib.getExe' pkgs.openmw "openmw-navmeshtool";
+      OpenmwExe = lib.getExe' pkgs.openmw "openmw";
+      MorrowindDotIniPath = "${morrowindDir}/Morrowind.ini";
+      MorrowindDataFiles = "${morrowindDir}/Data Files";
+      ModBaseDir = openmwModsDir;
+    };
+  };
+
+  openmwModlist = pkgs.writeShellApplication {
+    name = "openmw-modlist";
+    runtimeInputs = [momwToolsPack pkgs.openmw pkgs.coreutils];
+    text =
+      builtins.replaceStrings
+      ["@modList@" "@modsDir@" "@morrowindDir@" "@configuratorCfg@"]
+      [cfg.openmw.modList openmwModsDir morrowindDir "${momwConfiguratorCfg}"]
+      (builtins.readFile ./openmw-modlist.sh);
+  };
+
+  # --- Daggerfall Unity ---------------------------------------------------
+  # Daggerfall is freeware, but Bethesda's own download (DFInstall.zip) is the
+  # raw CD, whose ARENA2 lacks the ARCH3D.BSA and DAGGER.SND its DOS installer
+  # generates. This is the installed, patched game data (arena2 with all 17
+  # intro videos) that UESP's Daggerfall Unity install guide links to.
+  daggerfallData = pkgs.stdenvNoCC.mkDerivation {
+    pname = "daggerfall-data";
+    version = "1.07.213";
+    src = pkgs.fetchurl {
+      name = "daggerfall-game-files.zip";
+      url = "https://drive.usercontent.google.com/download?id=0B0i8ZocaUWLGWHc1WlF3dHNUNTQ&export=download&confirm=t";
+      hash = "sha256-i+Z6Trt27WhJaPSdKcu+V7DBDcRVTREdZDVqI1W+UIM=";
+    };
+    nativeBuildInputs = [pkgs.unzip];
+    # Only arena2; the archive's empty SAVE0-5 are for the DOS game.
+    unpackPhase = "unzip -q $src 'arena2/*'";
+    installPhase = "mkdir $out && mv arena2 $out/";
+    meta.license = lib.licenses.unfree;
+  };
+
+  # The mod list. Base: the "Beginner's Starter Set" collection, curated by
+  # the Lysandus' Tomb Discord (Daggerfall Unity's main community) and kept
+  # compatible as a set; pinned to a revision so it only changes on purpose.
+  # Despite the name it is the community's standard modern setup: bug fixes,
+  # QoL, Vanilla Enhanced + Daggerfall Expanded Textures, World of
+  # Daggerfall, the big quest packs. dfu-mods swaps each Windows file it pins
+  # for the Linux build, and files that have since been superseded for the
+  # current release.
+  dfuModList = {
+    game = "daggerfallunity";
+    gameId = 2927;
+    collection = {
+      slug = "0jto6j";
+      revision = 10;
+    };
+    # Of the collection's optional mods, all but Remove Spiders (arachnophobia)
+    # and True Ohmes-Raht Faces (taste).
+    optional = [
+      16 # Roleplay and Realism: horse/cart, bandaging, encumbrance, ...
+      100 # Unofficial Block Location and Model fixes
+      975 # Piece of Chalk: mark dungeon walls
+      509 # Elves and Beastfolk (resources), used by Regional NPCs
+      666 # Redguards of Hammerfell (resources), used by Regional NPCs
+      668 # Regional NPCs: race-appropriate NPCs per region
+    ];
+    exclude = [];
+    # Additions, mostly mods that the three largest recently maintained
+    # collections (DaRKerfall, Tuxfall, Cegmeister's Iliac Overhaul) all agree
+    # on, the rest their Nexus requirements; dfu-mods warns when a listed
+    # mod's requirement is missing.
+    extra = [
+      {modId = 122;} # Travel Options: travel in real time, follow Basic Roads
+      {modId = 390;} # Wilderness Overhaul: forests, fields, deserts
+      {modId = 333;} # Fixed Desert Architecture
+      {modId = 33;} # Windmills of Daggerfall
+      {modId = 372;} # Daggerfall Enemy Expansion: dozens of new enemies
+      {modId = 364;} # Villager Reactions (needs Enemy Expansion)
+      {modId = 41;} # Harvestable Crops
+      {modId = 882;} # DET Harvestable Crops (needs DET + Harvestable Crops)
+      {modId = 566;} # Beautiful Villages of Daggerfall
+      {modId = 720;} # Beautiful Cities of Daggerfall
+      # Beautiful Cities needs only Rosy's Resources from this one.
+      {
+        modId = 1053;
+        file = "rosy's resources";
+      }
+      {modId = 561;} # Bards and Balladeers: bards guild
+      {modId = 732;} # Guilds Overhauled: Thieves
+      {modId = 491;} # Locations Overhauled: Privateer's Hold
+      {modId = 584;} # Village of Fishguard
+      {modId = 106;} # Repair Tools
+      {modId = 300;} # The Penwick Papers: lore books
+      {modId = 906;} # Tome of Battle: weapon techniques
+      {modId = 1060;} # Tome of Battle Addendum
+      {modId = 139;} # Better Ambience: footsteps, weather, dungeon reverb
+      {modId = 325;} # Bloodfall: combat blood effects
+    ];
+  };
+
+  dfuMods = pkgs.writeShellApplication {
+    name = "dfu-mods";
+    runtimeInputs = with pkgs; [python3 _7zz-rar xdg-utils xdg-user-dirs];
+    text = ''
+      export DFU_MODS_CONFIG=${pkgs.writeText "dfu-mods.json" (builtins.toJSON dfuModList)}
+      exec python3 ${./dfu-mods.py} "$@"
+    '';
+  };
+
+  daggerfallUnity = pkgs.writeShellApplication {
+    name = "daggerfall-unity";
+    runtimeInputs = with pkgs; [coreutils findutils gnugrep gnused dfuMods];
+    text =
+      builtins.replaceStrings
+      ["@engine@" "@data@"]
+      ["${pkgs.daggerfall-unity}" "${daggerfallData}"]
+      (builtins.readFile ./daggerfall-unity.sh);
+  };
+
+  # nixpkgs' own launcher would bypass the mods, so it is not installed.
+  daggerfallUnityDesktop = pkgs.makeDesktopItem {
+    name = "daggerfall-unity";
+    desktopName = "Daggerfall Unity";
+    comment = "The Elder Scrolls II: Daggerfall, with the curated mod list";
+    exec = "daggerfall-unity";
+    icon = "${pkgs.daggerfall-unity}/share/icons/hicolor/128x128/apps/daggerfall-unity.png";
+    categories = ["Game"];
+  };
 in {
   options = {
     gaming = {
@@ -161,6 +320,14 @@ in {
         type = lib.types.enum ["en" "pl"];
         default = "en";
         description = "Which Heroes 3 Complete installer to feed VCMI.";
+      };
+      openmw.modList = mkOption {
+        type = lib.types.str;
+        default = "total-overhaul";
+        description = ''
+          Modding-OpenMW.com mod list `openmw-modlist` installs and configures
+          (see `momw-configurator list`). Changing it needs a re-run.
+        '';
       };
     };
   };
@@ -276,7 +443,36 @@ in {
         winetricks
         umu-launcher
         wineWow64Packages.staging
+
+        # Morrowind: OpenMW 0.51 plus the Modding-OpenMW.com tooling;
+        # `openmw-modlist` installs and configures the mod list.
+        openmw
+        momwToolsPack
+        openmwModlist
+        # Daggerfall: `daggerfall-unity` runs the game with the mods
+        # `dfu-mods sync` has installed.
+        daggerfallUnity
+        daggerfallUnityDesktop
+        dfuMods
       ];
+
+      home-manager.users.${primaryUsername} = {
+        # Without Nexus Premium, umo gets each file through the nxm:// link
+        # the website's "Slow download" button opens. mimeapps.list is owned
+        # by home-manager, so umo's own `xdg-mime default` registration cannot
+        # stick and the handler is declared here instead.
+        xdg.desktopEntries.umo-nxm = {
+          name = "umo NXM/MOMW link handler";
+          exec = "${lib.getExe' momwToolsPack "umo"} %u";
+          noDisplay = true;
+          terminal = false;
+          mimeType = ["x-scheme-handler/nxm" "x-scheme-handler/momw"];
+        };
+        xdg.mimeApps.defaultApplications = {
+          "x-scheme-handler/nxm" = "umo-nxm.desktop";
+          "x-scheme-handler/momw" = "umo-nxm.desktop";
+        };
+      };
     }))
     (lib.optionalAttrs (!isDarwin) (mkIf cfg.engines.enable {
       environment.systemPackages = with pkgs; [

@@ -24,14 +24,15 @@ cleanup() {
 trap cleanup EXIT
 
 # Print the newest installer matching glob $2 in library subdirectory $1
-# (nothing if there is none). Globbing keeps this working when GOG bumps the
-# build number in the file name.
+# (nothing if there is none), looking $3 levels deep (default 1). Globbing
+# keeps this working when GOG bumps the build number in the file name.
 find_installer() {
+  local depth="${3:-1}"
   if [ -n "$GOG_REMOTE" ]; then
-    "${gog_ssh[@]}" "$GOG_REMOTE" "find $(printf %q "$GOG_DIR/$1") -maxdepth 1 -type f -name $(printf %q "$2")" 2>/dev/null |
+    "${gog_ssh[@]}" "$GOG_REMOTE" "find $(printf %q "$GOG_DIR/$1") -maxdepth $depth -type f -name $(printf %q "$2")" 2>/dev/null |
       sort -V | tail -n1 || true
   else
-    find "$GOG_DIR/$1" -maxdepth 1 -type f -name "$2" 2>/dev/null | sort -V | tail -n1
+    find "$GOG_DIR/$1" -maxdepth "$depth" -type f -name "$2" 2>/dev/null | sort -V | tail -n1
   fi
 }
 
@@ -111,6 +112,32 @@ import_heroes3() {
   cp -a "$tmp/Data" "$tmp/Maps" "$tmp/Mp3" "$dest/"
   cleanup
   echo "heroes3: installed to $dest"
+}
+
+# The Elder Scrolls III: Morrowind GOTY -> OpenMW. Only Data Files (the
+# ESMs and BSAs of all three games) and Morrowind.ini are needed: the MOMW
+# Configurator runs openmw-iniimporter on the ini and points openmw.cfg at
+# Data Files. The library folder name is not known in advance (GOG strips the
+# colon and trademark sign differently per title), so search the whole
+# library two levels down, which covers <title>/windows/.
+import_morrowind() {
+  local dest="$DATA_HOME/morrowind"
+  if [ -e "$dest/Data Files/Morrowind.esm" ]; then
+    echo "morrowind: data already present, skipping"
+    return 0
+  fi
+  local installer
+  installer="$(find_installer . 'setup_the_elder_scrolls_iii_morrowind*.exe' 3)"
+  if [ -z "$installer" ]; then
+    echo "morrowind: no installer under $GOG_DIR, skipping"
+    return 0
+  fi
+  echo "morrowind: extracting $installer"
+  extract "$installer" "Data Files" Morrowind.ini
+  mkdir -p "$dest"
+  cp -a "$tmp/Data Files" "$tmp/Morrowind.ini" "$dest/"
+  cleanup
+  echo "morrowind: installed to $dest"
 }
 
 # Write a VCMI mod.json to $1. $2 = name, $3 = description, $4 = modType,
@@ -196,3 +223,4 @@ fi
 
 import_diablo
 import_heroes3
+if [ "${IMPORT_MORROWIND:-@importMorrowind@}" = 1 ]; then import_morrowind; fi

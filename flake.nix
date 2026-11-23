@@ -165,7 +165,8 @@
     };
     # Non-flake game sources (see the inputs). vcmiMods maps VCMI mod id ->
     # source tree, collected from every vcmi-mod-* input.
-    gamesOverlay = final: _: {
+    gamesOverlay = final: prev: {
+      openmw = final.callPackage ./modules/system/gaming/openmw.nix {inherit (prev) openmw;};
       opentyrian2000-engaged = final.callPackage ./modules/system/gaming/opentyrian2000-engaged.nix {src = opentyrian2000-engaged;};
       openswos = final.callPackage ./modules/system/gaming/openswos.nix {src = openswos;};
       swos-scout = swos-scout.packages.${final.stdenv.hostPlatform.system}.default;
