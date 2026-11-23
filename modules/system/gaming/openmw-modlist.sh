@@ -39,7 +39,8 @@ setup_umo() {
   fi
   cat <<EOF
 ==> First run: umo will open Nexus Mods in your browser; click "Authorise".
-    Then answer its two questions:
+    Then answer its two questions (type the full path: umo does not expand ~,
+    and the folder must already exist, which it now does):
       mod lists directory:  $MODS_DIR
       download cache:       press Enter for the default (~/.cache/umomwd)
 EOF
@@ -47,8 +48,8 @@ EOF
 }
 
 require_morrowind
-setup_umo
 mkdir -p "$MODS_DIR" "$OPENMW_CFG_DIR"
+setup_umo
 
 cat <<EOF
 ==> Downloading $LIST. Without Nexus Premium, umo opens one Nexus page per
