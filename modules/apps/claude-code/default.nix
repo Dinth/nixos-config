@@ -29,11 +29,17 @@
     # HAOS /config share (CIFS //10.10.1.11/config). Pre-approve the
     # project-scoped homeassistant MCP server so it loads without a trust
     # prompt. The `.mcp.json` itself is dropped here by claudeCodeHaosMarkers.
+    # disabledMcpjsonServers is pinned empty because disabled beats enabled:
+    # a `/mcp` toggle once wrote "homeassistant" there and Claude Code then
+    # skipped the server silently (no prompt, no failure). jq's `*` replaces
+    # arrays, so every rebuild resets it.
     "/mnt/haos" = {
       enabledMcpjsonServers = ["homeassistant"];
+      disabledMcpjsonServers = [];
     };
     "/mnt/haos/esphome" = {
       enabledMcpjsonServers = ["homeassistant"];
+      disabledMcpjsonServers = [];
     };
     # Finance / health workspaces — see projectMcpServers below.
     "${userHome}/Documents/finance" = {
