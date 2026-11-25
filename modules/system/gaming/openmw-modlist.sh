@@ -6,10 +6,25 @@ set -euo pipefail
 # order and runs the merging/groundcover/lighting tools and navmeshtool.
 #
 # Usage: openmw-modlist [LIST]   (default: @modList@)
+#        openmw-modlist --reopen (from another terminal, while one runs)
 #
 # Re-running is safe: umo skips mods that are already current. Updating mods
 # mid-playthrough can break saves (see the guide's warning); to update a
 # single mod use `umo install --sync --skip-momw --subset <Mod> <list>`.
+
+# umo waits, with no timeout, for the nxm:// link of each Nexus page it has
+# opened, so a page closed before "Slow download" was clicked stalls the whole
+# run. A link it is not waiting for makes it open its pending pages again;
+# this sends one the same way the browser does.
+reopen_pages() {
+  umo 'nxm://morrowind/mods/0/files/0?key=0&expires=0&user_id=0'
+  echo "Asked the running umo to reopen its pending Nexus pages."
+}
+
+if [ "${1:-}" = --reopen ]; then
+  reopen_pages
+  exit 0
+fi
 
 LIST="${1:-@modList@}"
 MODS_DIR="@modsDir@"
@@ -59,8 +74,11 @@ setup_umo
 
 cat <<EOF
 ==> Downloading $LIST. Without Nexus Premium, umo opens one Nexus page per
-    file: click "Slow download" on each. If a page gets missed and umo
-    stalls, Ctrl-C and run openmw-modlist again; it resumes where it stopped.
+    file: click "Slow download" on each. If it stalls with no Nexus page
+    open, run 'openmw-modlist --reopen' in another terminal. Ctrl-C is safe
+    too: running openmw-modlist again resumes where it stopped.
+    Ignore umo's "protocol handler is not setup properly" warning: the
+    handler is set up by NixOS under a name umo does not check for.
 EOF
 umo install --sync "$LIST"
 
