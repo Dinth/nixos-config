@@ -19,7 +19,7 @@
 }:
 buildNpmPackage (finalAttrs: {
   pname = "sillybunny";
-  version = "1.8.1";
+  version = "1.8.4";
 
   src = fetchFromGitHub {
     owner = "SillyBunnyTeam";
@@ -33,9 +33,9 @@ buildNpmPackage (finalAttrs: {
     postFetch = ''
       rm -rf "$out"/releases "$out"/graphify-out "$out"/screenshots "$out"/output "$out"/tests
     '';
-    hash = "sha256-v1tiSKMRDf84Ho8Zm04hIxb9wl6YfKv0YYxPT8RNn8c=";
+    hash = "sha256-EPFcZgdhIGGwr/l5dmIxCoBbUWqakxhMjKiRBz0Xk44=";
   };
-  npmDepsHash = "sha256-dRY/VC7Xl3hRD/xpbKAcS1fcZPDMLh7fh3CdtHf+45M=";
+  npmDepsHash = "sha256-h5jClkCmRaaGL9hG97JGqlByXGcDbqYChdhdW4+VYqE=";
 
   # There is no build script: the only bundling step is webpack over
   # public/lib.js, which the server runs itself on first start and caches in
