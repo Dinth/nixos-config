@@ -156,9 +156,20 @@
     };
   };
 
+  # Free-account helper: opens many Nexus pages at once instead of umo's one
+  # at a time, and as the nxm:// handler downloads each clicked file into
+  # ~/Downloads (where umo picks it up) whenever umo itself is not running.
+  momwBatch = pkgs.writeShellApplication {
+    name = "momw-batch";
+    runtimeInputs = with pkgs; [python3 curl xdg-utils xdg-user-dirs libnotify momwToolsPack];
+    text = ''
+      exec python3 ${./momw-batch.py} "$@"
+    '';
+  };
+
   openmwModlist = pkgs.writeShellApplication {
     name = "openmw-modlist";
-    runtimeInputs = [momwToolsPack pkgs.openmw pkgs.coreutils pkgs.xdg-utils];
+    runtimeInputs = [momwToolsPack momwBatch pkgs.openmw pkgs.coreutils pkgs.xdg-utils];
     text =
       builtins.replaceStrings
       ["@modList@" "@modsDir@" "@morrowindDir@" "@configuratorCfg@"]
@@ -468,13 +479,14 @@ in {
       ];
 
       home-manager.users.${primaryUsername} = {
-        # Without Nexus Premium, umo gets each file through the nxm:// link
-        # the website's "Slow download" button opens. mimeapps.list is owned
-        # by home-manager, so umo's own `xdg-mime default` registration cannot
-        # stick and the handler is declared here instead.
+        # Without Nexus Premium, each file comes through the nxm:// link the
+        # website's "Slow download" button opens. momw-batch passes it to a
+        # running umo, or downloads it itself for `openmw-modlist --batch`.
+        # mimeapps.list is owned by home-manager, so umo's own `xdg-mime
+        # default` registration cannot stick and the handler is declared here.
         xdg.desktopEntries.umo-nxm = {
           name = "umo NXM/MOMW link handler";
-          exec = "${lib.getExe' momwToolsPack "umo"} %u";
+          exec = "${lib.getExe momwBatch} nxm %u";
           noDisplay = true;
           terminal = false;
           mimeType = ["x-scheme-handler/nxm" "x-scheme-handler/momw"];
