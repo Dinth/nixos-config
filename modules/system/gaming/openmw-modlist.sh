@@ -92,7 +92,13 @@ EOF
   momw-batch cleanup "$list" || echo "warning: could not tidy ~/Downloads" >&2
 
   echo "==> Writing openmw.cfg/settings.cfg and running the list's tools"
-  momw-configurator --cfg "@configuratorCfg@" config --verbose \
+  # The configurator creates momw-customizations.toml beside its --cfg file
+  # (even with --customization-files), so it runs from a writable copy of the
+  # store config; the customizations file stays there for your own tweaks.
+  local cfg_dir="${XDG_CONFIG_HOME:-$HOME/.config}/openmw-modlist"
+  mkdir -p "$cfg_dir"
+  install -m 0644 "@configuratorCfg@" "$cfg_dir/momw-configurator.toml"
+  momw-configurator --cfg "$cfg_dir/momw-configurator.toml" config --verbose \
     --run-navmeshtool --run-validator "$list"
 
   echo "==> Done. Start the game with openmw (or openmw-launcher)."
