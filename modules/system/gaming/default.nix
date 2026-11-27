@@ -286,6 +286,151 @@
       (builtins.readFile ./daggerfall-unity.sh);
   };
 
+  # --- Fallout, Arcanum, Gothic ---------------------------------------------
+  # Community engines for the classic RPGs, each run from a game folder that
+  # rpg-game-data builds out of the GOG installers, with the mods below laid
+  # over it. Mods are only those the engines are documented to run.
+
+  # Fallout 2 Restoration Project (BGforgeNet): restored cut content plus the
+  # Unofficial Patch's fixes, NPC Armor, Party Orders. The community
+  # fallout2-ce fork lists it as fully supported.
+  rpuZip = pkgs.fetchurl {
+    url = "https://github.com/BGforgeNet/Fallout2_Restoration_Project/releases/download/v2.4.34/rpu_v2.4.34.zip";
+    sha256 = "0pi8f02bfa69pyzbygk3ncvvqqsnby0cyjz7h7kw8lx5034sky5q";
+  };
+  # Fallout Et Tu (rotators/Fo1in2): Fallout 1 on the Fallout 2 engine, with
+  # its interface, fixes and QoL; fully supported by fallout2-ce from 2.0.
+  etTuZip = pkgs.fetchurl {
+    url = "https://github.com/rotators/Fo1in2/releases/download/v2.0.3911/Fallout1in2.zip";
+    sha256 = "1vhqzhmwh03winas7d5yldxfgx0c45cwh883212qk7yvam5x843m";
+  };
+
+  # Arcanum CE's optional mods to turn on. Left off: Combat Rebalance
+  # (preview), Encounter Variety (experimental draft), Initiative and
+  # Awareness (untested in a game), Simultaneous Turns (changes turn-based
+  # combat itself) and Starting Gold (an easy mode). Each is a `mod <id>=`
+  # line in ~/.local/share/arcanum-ce/arcanum-ce.cfg, and all but Combat
+  # Rebalance can be switched with any save.
+  arcanumMods = [
+    "called-shots" # aimed attacks panel for Arcanum's own called shots
+    "real-time-pacing" # real-time actions take their turn-based time
+    "followers" # alignment/level no longer drive followers away
+    "better-shops" # schematics and specialist components actually stocked
+    "brighter-lanterns"
+    "large-sector-cache" # towns stay loaded when you come back
+    "aptitude-balance" # technologists fairer against magick
+    "praetors-guards" # restored: Dernholm's guards answer the call to arms
+  ];
+
+  rpgGameData = pkgs.writeShellApplication {
+    name = "rpg-game-data";
+    runtimeInputs = with pkgs; [coreutils findutils gnugrep gnused gawk bash innoextract unzip p7zip xdg-user-dirs];
+    text =
+      builtins.replaceStrings
+      ["@gogLibrary@" "@gothicLanguage@" "@rpuZip@" "@etTuZip@" "@arcanumSetup@" "@arcanumMods@"]
+      [
+        cfg.gogLibrary
+        cfg.gothicLanguage
+        "${rpuZip}"
+        "${etTuZip}"
+        "${pkgs.arcanum-ce}/share/arcanum-ce/setup.sh"
+        (lib.concatStringsSep " " arcanumMods)
+      ]
+      (builtins.readFile ./rpg-game-data.sh);
+  };
+
+  # A launcher that runs `exec` from game folder `dir` (relative to the XDG
+  # data dir), after `prepare`, with a menu entry.
+  mkGameLauncher = {
+    name,
+    desktopName,
+    comment,
+    dir,
+    exec,
+    prepare ? "",
+    icon ? "applications-games",
+  }: let
+    script = pkgs.writeShellApplication {
+      inherit name;
+      runtimeInputs = [pkgs.coreutils];
+      text = ''
+        game_dir="''${XDG_DATA_HOME:-$HOME/.local/share}/${dir}"
+        if [ ! -d "$game_dir" ]; then
+          echo "${desktopName}: no game in $game_dir yet; it is built from the GOG" \
+            "installer by: systemctl --user start rpg-game-data" >&2
+          exit 1
+        fi
+        cd "$game_dir"
+        ${prepare}
+        exec ${exec} "$@"
+      '';
+    };
+  in [
+    script
+    (pkgs.makeDesktopItem {
+      inherit name desktopName comment icon;
+      exec = name;
+      categories = ["Game" "RolePlaying"];
+    })
+  ];
+
+  # fallout2-ce reads ce.dat from the working directory; linked afresh on
+  # every start so it follows the engine's updates.
+  linkCeDat = ''ln -sfn ${pkgs.fallout2-ce}/share/fallout2-ce/ce.dat ce.dat'';
+
+  rpgLaunchers = lib.flatten [
+    (mkGameLauncher {
+      name = "fallout-ce";
+      desktopName = "Fallout CE";
+      comment = "Fallout, vanilla, on Fallout Community Edition";
+      dir = "fallout-ce";
+      exec = lib.getExe pkgs.fallout-ce;
+    })
+    (mkGameLauncher {
+      name = "fallout-et-tu";
+      desktopName = "Fallout Et Tu";
+      comment = "Fallout 1 on the Fallout 2 engine (Fallout 2 CE)";
+      dir = "fallout2-ce/Fallout1in2";
+      prepare = linkCeDat;
+      exec = lib.getExe pkgs.fallout2-ce;
+    })
+    (mkGameLauncher {
+      name = "fallout2";
+      desktopName = "Fallout 2";
+      comment = "Fallout 2 with the Restoration Project (Fallout 2 CE)";
+      dir = "fallout2-ce";
+      prepare = linkCeDat;
+      exec = lib.getExe pkgs.fallout2-ce;
+    })
+    (mkGameLauncher {
+      name = "arcanum";
+      desktopName = "Arcanum";
+      comment = "Arcanum: Of Steamworks and Magick Obscura, with UAP (Arcanum CE)";
+      dir = "arcanum-ce";
+      # Refresh the CE mods' data from the current release (setup.sh copied
+      # them once), so updated mods take effect.
+      prepare = ''
+        rm -rf ce-mods
+        cp -r --no-preserve=mode ${pkgs.arcanum-ce}/share/arcanum-ce/ce-mods ce-mods
+      '';
+      exec = lib.getExe' pkgs.arcanum-ce "arcanum-ce";
+    })
+    (mkGameLauncher {
+      name = "gothic";
+      desktopName = "Gothic (OpenGothic)";
+      comment = "Gothic on the OpenGothic engine";
+      dir = "gothic1";
+      exec = ''${lib.getExe' pkgs.opengothic "Gothic2Notr"} -g1 -g "$game_dir"'';
+    })
+    (mkGameLauncher {
+      name = "gothic2";
+      desktopName = "Gothic II (OpenGothic)";
+      comment = "Gothic II: Night of the Raven on the OpenGothic engine";
+      dir = "gothic2";
+      exec = ''${lib.getExe' pkgs.opengothic "Gothic2Notr"} -g2 -g "$game_dir"'';
+    })
+  ];
+
   # nixpkgs' own launcher would bypass the mods, so it is not installed.
   daggerfallUnityDesktop = pkgs.makeDesktopItem {
     name = "daggerfall-unity";
@@ -342,6 +487,14 @@ in {
         type = lib.types.enum ["en" "pl"];
         default = "en";
         description = "Which Heroes 3 Complete installer to feed VCMI.";
+      };
+      gothicLanguage = mkOption {
+        type = lib.types.enum ["en" "pl"];
+        default = "en";
+        description = ''
+          Which Gothic installers (GOG's windows/<language> folders) to feed
+          OpenGothic; falls back to any other language in the library.
+        '';
       };
       openmw.modList = mkOption {
         type = lib.types.str;
@@ -436,49 +589,68 @@ in {
         }
       ];
 
-      environment.systemPackages = with pkgs; [
-        (lutris.override {
-          extraPkgs = pkgs:
-            with pkgs; [
-              wineWow64Packages.staging
-              winetricks
-              dxvk
-              vkd3d
-              vkd3d-proton
-              gamescope
-              gamemode
-              mangohud
-              umu-launcher
-              cabextract
-              p7zip
-              samba
-              gst_all_1.gstreamer
-              gst_all_1.gst-plugins-base
-              gst_all_1.gst-plugins-good
-              gst_all_1.gst-plugins-bad
-              gst_all_1.gst-libav
-            ];
-        })
-        heroic
-        protontricks
-        protonplus
-        winetricks
-        umu-launcher
-        wineWow64Packages.staging
+      environment.systemPackages = with pkgs;
+        [
+          (lutris.override {
+            extraPkgs = pkgs:
+              with pkgs; [
+                wineWow64Packages.staging
+                winetricks
+                dxvk
+                vkd3d
+                vkd3d-proton
+                gamescope
+                gamemode
+                mangohud
+                umu-launcher
+                cabextract
+                p7zip
+                samba
+                gst_all_1.gstreamer
+                gst_all_1.gst-plugins-base
+                gst_all_1.gst-plugins-good
+                gst_all_1.gst-plugins-bad
+                gst_all_1.gst-libav
+              ];
+          })
+          heroic
+          protontricks
+          protonplus
+          winetricks
+          umu-launcher
+          wineWow64Packages.staging
 
-        # Morrowind: OpenMW 0.51 plus the Modding-OpenMW.com tooling;
-        # `openmw-modlist` installs and configures the mod list.
-        openmw
-        momwToolsPack
-        openmwModlist
-        # Daggerfall: `daggerfall-unity` runs the game with the mods
-        # `dfu-mods sync` has installed.
-        daggerfallUnity
-        daggerfallUnityDesktop
-        dfuMods
-      ];
+          # Morrowind: OpenMW 0.51 plus the Modding-OpenMW.com tooling;
+          # `openmw-modlist` installs and configures the mod list.
+          openmw
+          momwToolsPack
+          openmwModlist
+          # Daggerfall: `daggerfall-unity` runs the game with the mods
+          # `dfu-mods sync` has installed.
+          daggerfallUnity
+          daggerfallUnityDesktop
+          dfuMods
+          # Fallout, Fallout Et Tu, Fallout 2, Arcanum, Gothic 1/2: launchers
+          # for the folders rpg-game-data builds (manual re-run: rpg-game-data).
+          rpgGameData
+        ]
+        ++ rpgLaunchers;
 
       home-manager.users.${primaryUsername} = {
+        # Like gog-game-data: builds each game folder once, skips games whose
+        # installer is not in the library yet, and retries on the next login
+        # when the NAS is away. `systemctl --user start rpg-game-data` re-runs
+        # it after adding an installer (or UAP2.0.2.exe for Arcanum).
+        systemd.user.services.rpg-game-data = {
+          Unit.Description = "Build Fallout, Arcanum and Gothic game folders from the GOG installers";
+          Service = {
+            Type = "oneshot";
+            ExecStart = lib.getExe rpgGameData;
+            TimeoutStartSec = "1h";
+          };
+          Install.WantedBy = ["default.target"];
+        };
+
         # Without Nexus Premium, each file comes through the nxm:// link the
         # website's "Slow download" button opens. momw-batch passes it to a
         # running umo, or downloads it itself for `openmw-modlist --batch`.

@@ -1,0 +1,247 @@
+set -euo pipefail
+
+# Build the game folders the classic-RPG engines run from, out of the GOG
+# offline installers on the NAS, with their mod lists laid over them:
+#
+#   Fallout        -> ~/.local/share/fallout-ce   (Fallout CE, vanilla)
+#   Fallout 2      -> ~/.local/share/fallout2-ce  (+ Restoration Project)
+#   Fallout Et Tu  -> ~/.local/share/fallout2-ce/Fallout1in2 (Fallout 1 on
+#                     the Fallout 2 engine; needs both games)
+#   Arcanum        -> ~/.local/share/arcanum-ce   (+ UAP 2.0.2, High
+#                     Resolution Patch, Arcanum CE's mods)
+#   Gothic, Gothic 2 Gold -> ~/.local/share/gothic{1,2} (OpenGothic)
+#
+# Every game is skipped once its folder is complete, and when its installer
+# is not in the library yet, so this is safe to run on every login; saves
+# live inside these folders and are never touched. Delete a folder to have it
+# rebuilt (move its saves out first).
+
+GOG_DIR="${GOG_DIR:-@gogLibrary@}"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+GOTHIC_LANGUAGE="@gothicLanguage@"
+tmp=""
+
+# Remove the extraction scratch directory on any exit.
+cleanup() {
+  if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
+  tmp=""
+}
+trap cleanup EXIT
+
+# Print the newest file under library subdirectory $1 matching glob $2,
+# looking $3 levels deep (default 2); nothing if there is none.
+find_installer() {
+  find "$GOG_DIR/$1" -maxdepth "${3:-2}" -type f -iname "$2" 2>/dev/null | sort -V | tail -n1
+}
+
+# Fresh scratch directory next to the destinations (same filesystem, so the
+# final moves are renames), left in $tmp.
+new_tmp() {
+  mkdir -p "$DATA_HOME"
+  tmp="$(mktemp -d "$DATA_HOME/.rpg-import.XXXXXX")"
+}
+
+# Unpack a whole GOG installer ($1) into $tmp/game, in lower case when $2 is
+# "lower" (Fallout: the Restoration Project's installer refuses mixed case
+# on a case-sensitive filesystem), and print the folder holding file $3.
+unpack_game() {
+  local args=(--gog --silent --progress=0 --exclude-temp --output-dir "$tmp/game")
+  if [ "${2:-}" = lower ]; then args+=(--lowercase); fi
+  innoextract "${args[@]}" "$1" >&2
+  local marker
+  marker="$(find "$tmp/game" -maxdepth 3 -iname "$3" -type f | head -n1)"
+  if [ -z "$marker" ]; then
+    echo "no $3 inside $1" >&2
+    return 1
+  fi
+  dirname "$marker"
+}
+
+# Move the contents of game root $1 into new folder $2, dropping GOG's
+# installer machinery.
+move_game() {
+  rm -rf "$1/__redist" "$1/__support" "$1/commonappdata" "$1/tmp"
+  mkdir -p "$(dirname "$2")"
+  mv "$1" "$2"
+}
+
+# Fallout -> Fallout CE. Also the source of Et Tu's Fallout 1 assets.
+import_fallout1() {
+  local dest="$DATA_HOME/fallout-ce"
+  if [ -e "$dest/master.dat" ]; then
+    echo "fallout: data already present, skipping"
+    return 0
+  fi
+  local installer
+  installer="$(find_installer "Fallout Classic" 'setup_fallout_*.exe')"
+  if [ -z "$installer" ]; then
+    echo "fallout: no installer under $GOG_DIR, skipping"
+    return 0
+  fi
+  echo "fallout: extracting $installer"
+  new_tmp
+  local root
+  root="$(unpack_game "$installer" lower master.dat)"
+  move_game "$root" "$dest"
+  cleanup
+  echo "fallout: installed to $dest"
+}
+
+# Fallout 2 -> Fallout 2 CE with the Restoration Project, installed by RPU's
+# own rpu-install.sh (it moves the vanilla patch000.dat and loose data aside
+# into backup/rpu, which RPU replaces).
+import_fallout2() {
+  local dest="$DATA_HOME/fallout2-ce"
+  if [ -e "$dest/mods/rpu.dat" ]; then
+    echo "fallout2: data and Restoration Project already present, skipping"
+    return 0
+  fi
+  if [ -e "$dest/master.dat" ]; then
+    echo "fallout2: $dest exists without the Restoration Project; move it away to rebuild" >&2
+    return 0
+  fi
+  local installer
+  installer="$(find_installer "Fallout 2 Classic" 'setup_fallout2_*.exe')"
+  if [ -z "$installer" ]; then
+    echo "fallout2: no installer under $GOG_DIR, skipping"
+    return 0
+  fi
+  echo "fallout2: extracting $installer"
+  new_tmp
+  local root
+  root="$(unpack_game "$installer" lower master.dat)"
+  echo "fallout2: installing the Restoration Project"
+  unzip -q -o "@rpuZip@" -d "$root"
+  chmod -R u+w "$root"
+  bash "$root/rpu-install.sh"
+  move_game "$root" "$dest"
+  cleanup
+  echo "fallout2: installed to $dest"
+}
+
+# Fallout Et Tu: unpacked into the Fallout 2 folder (it reads ../master.dat
+# and ../critter.dat), plus the Fallout 1 assets its undat.sh extracts.
+import_et_tu() {
+  local f2="$DATA_HOME/fallout2-ce" f1="$DATA_HOME/fallout-ce"
+  local dest="$f2/Fallout1in2"
+  if [ -e "$dest/.undat-done" ]; then
+    echo "et-tu: already present, skipping"
+    return 0
+  fi
+  if [ ! -e "$f2/master.dat" ] || [ ! -e "$f1/master.dat" ]; then
+    echo "et-tu: needs both Fallout and Fallout 2 imported first, skipping"
+    return 0
+  fi
+  echo "et-tu: unpacking Fallout Et Tu"
+  rm -rf "$dest"
+  unzip -q -o "@etTuZip@" -d "$f2"
+  chmod -R u+w "$dest"
+  bash "$dest/undat.sh" "$f1/master.dat"
+  touch "$dest/.undat-done"
+  echo "et-tu: installed to $dest"
+}
+
+# Arcanum -> Arcanum CE, through the release's own setup.sh: it unpacks the
+# GOG installer and UAP2.0.2.exe, checks both against the hashes the release
+# was tested with, lays down UAP and the High Resolution Patch, and writes
+# arcanum-ce.cfg with the chosen mods on. UAP is not on GOG: download
+# UAP2.0.2.exe from terra-arcanum.com into the game's library folder.
+import_arcanum() {
+  local dest="$DATA_HOME/arcanum-ce"
+  if [ -e "$dest/arcanum-ce.cfg" ]; then
+    echo "arcanum: already present, skipping"
+    return 0
+  fi
+  local installer uap
+  installer="$(find_installer "Arcanum Of Steamworks and Magick Obscura" 'setup_arcanum*.exe')"
+  if [ -z "$installer" ]; then
+    echo "arcanum: no installer under $GOG_DIR, skipping"
+    return 0
+  fi
+  uap="$(find_installer "Arcanum Of Steamworks and Magick Obscura" 'UAP2.0.2.exe' 3)"
+  if [ -z "$uap" ]; then
+    uap="$(find "$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")" -maxdepth 1 -iname 'UAP2.0.2.exe' 2>/dev/null | head -n1)"
+  fi
+  if [ -z "$uap" ]; then
+    echo "arcanum: UAP2.0.2.exe not found (download it from terra-arcanum.com into" \
+      "\"$GOG_DIR/Arcanum Of Steamworks and Magick Obscura\" or ~/Downloads), skipping"
+    return 0
+  fi
+  echo "arcanum: installing from $installer and $uap"
+  rm -rf "$dest"
+  local mods=() id
+  for id in @arcanumMods@; do mods+=(--mod "$id"); done
+  bash "@arcanumSetup@" --gog "$installer" --uap "$uap" --dir "$dest" \
+    --no-desktop --yes "${mods[@]}"
+  echo "arcanum: installed to $dest"
+}
+
+# Every GOG installer of Gothic $1 (1 or 2) in the library, oldest first. The
+# library folder names are not known in advance, so match on the installers.
+gothic_installers() {
+  if [ "$1" = 2 ]; then
+    find "$GOG_DIR" -mindepth 2 -maxdepth 4 -type f -iname 'setup_gothic_2*.exe' 2>/dev/null
+  else
+    find "$GOG_DIR" -mindepth 2 -maxdepth 4 -type f -iname 'setup_gothic*.exe' \
+      ! -iname 'setup_gothic_2*' ! -iname 'setup_gothic_3*' 2>/dev/null
+  fi | sort -V
+}
+
+# Gothic 1 or 2 ($1) -> OpenGothic, which reads the installed game folder
+# (Data/*.vdf, _work/Data, system/) and writes its saves into it.
+import_gothic() {
+  local game="$1" dest="$DATA_HOME/gothic$1" installer
+  if [ -e "$dest/system/.import-done" ]; then
+    echo "gothic$game: already present, skipping"
+    return 0
+  fi
+  # Language folders as GOG names them (windows/en, windows/pl; the Polish
+  # one is the famous dub), preferred over any other language found.
+  installer="$(gothic_installers "$game" | grep "/$GOTHIC_LANGUAGE/" | tail -n1 || true)"
+  if [ -z "$installer" ]; then installer="$(gothic_installers "$game" | tail -n1)"; fi
+  if [ -z "$installer" ]; then
+    echo "gothic$game: no installer under $GOG_DIR, skipping"
+    return 0
+  fi
+  echo "gothic$game: extracting $installer"
+  new_tmp
+  local root
+  root="$(unpack_game "$installer" keep "Gothic*.exe")"
+  # The exe sits in system/; the game folder is the one above it.
+  root="$(dirname "$root")"
+  move_game "$root" "$dest"
+  touch "$dest/system/.import-done"
+  cleanup
+  echo "gothic$game: installed to $dest"
+}
+
+if [ ! -d "$GOG_DIR" ]; then
+  echo "GOG library $GOG_DIR not reachable; will retry on next start"
+  exit 0
+fi
+
+status=0
+
+# Each import runs in its own background subshell, so a failing game does not
+# stop the rest (errexit is off inside a subshell that `if` or `||` tests,
+# but not in one that is waited for). This waits for it and records failure.
+wait_step() {
+  if ! wait "$!"; then
+    echo "$1: import failed (see above)" >&2
+    status=1
+  fi
+}
+
+(trap cleanup EXIT && import_fallout1) &
+wait_step fallout
+(trap cleanup EXIT && import_fallout2) &
+wait_step fallout2
+(trap cleanup EXIT && import_et_tu) &
+wait_step et-tu
+(trap cleanup EXIT && import_arcanum) &
+wait_step arcanum
+(trap cleanup EXIT && import_gothic 1) &
+wait_step gothic1
+(trap cleanup EXIT && import_gothic 2) &
+wait_step gothic2
+exit "$status"

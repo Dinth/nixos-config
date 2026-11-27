@@ -59,6 +59,16 @@
       url = "git+https://github.com/benbaker76/OpenSWOS?submodules=1&shallow=1";
       flake = false;
     };
+    # Community fork of Fallout 2 CE; only a rolling build, so main.
+    fallout2-ce = {
+      url = "github:fallout2-ce/fallout2-ce";
+      flake = false;
+    };
+    # zsogg's Arcanum CE fork; main carries each release's tarball.
+    arcanum-ce = {
+      url = "github:zsogg/arcanum-ce.combat";
+      flake = false;
+    };
     # Read-only OpenSWOS career scouting report (own repo).
     swos-scout = {
       url = "github:Dinth/swos-scout";
@@ -149,6 +159,8 @@
     lnxlink,
     opentyrian2000-engaged,
     openswos,
+    fallout2-ce,
+    arcanum-ce,
     swos-scout,
     wazuh-agent,
     nix-darwin,
@@ -169,6 +181,8 @@
       openmw = final.callPackage ./modules/system/gaming/openmw.nix {inherit (prev) openmw;};
       opentyrian2000-engaged = final.callPackage ./modules/system/gaming/opentyrian2000-engaged.nix {src = opentyrian2000-engaged;};
       openswos = final.callPackage ./modules/system/gaming/openswos.nix {src = openswos;};
+      fallout2-ce = final.callPackage ./modules/system/gaming/fallout2-ce.nix {src = fallout2-ce;};
+      arcanum-ce = final.callPackage ./modules/system/gaming/arcanum-ce.nix {src = arcanum-ce;};
       swos-scout = swos-scout.packages.${final.stdenv.hostPlatform.system}.default;
       vcmiMods =
         nixpkgs.lib.mapAttrs' (name: src: nixpkgs.lib.nameValuePair (nixpkgs.lib.removePrefix "vcmi-mod-" name) src)
