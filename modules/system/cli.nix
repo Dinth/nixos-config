@@ -64,6 +64,7 @@ in {
           dig # DNS lookup utility (part of bind-tools)
           doggo # A modern, user-friendly command-line DNS client (dig replacement)
           trippy # Network diagnostic tool (combines traceroute and ping in a TUI)
+          openssl # TLS/crypto toolkit (s_client, x509 inspection, key/cert generation)
 
           # -- General Utilities --
           difftastic # Structural diff tool that compares code logic, not just text lines
