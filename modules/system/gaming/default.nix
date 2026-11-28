@@ -322,15 +322,38 @@
     "praetors-guards" # restored: Dernholm's guards answer the call to arms
   ];
 
+  # Gothic mods, from the archives kept in the GOG library's
+  # "Gothic 2 Gold Edition/mods" folder (globs; newest match wins). Chosen by
+  # what OpenGothic is reported to run: plain content mods, no Union/DX11.
+  # Night of the Raven: Vurt's Gothic II Graphics Overhaul (Nexus 4, the most
+  # endorsed Gothic II mod; ships its own world meshes) and its NPC faces.
+  gothic2Mods = [
+    "Vurt's Gothic II Graphics Overhaul-4-*.7z"
+    "Photorealistic NPC Faces-4-*.7z"
+  ];
+  # L'Hiver Edition 1.3, Mikotsune's Polish translation (themodders.org),
+  # the Gothic II overhaul OpenGothic is actively fixed for; with Vurt's G2
+  # and CoM Overhaul (Nexus 91), his textures-only variant meant for use with
+  # other mods, and its faces.
+  lhiverLanguage = "pl";
+  lhiverMods = [
+    "G2_LH_Edit_v*_PL.zip"
+    "Vurt's G2 and CoM Overhaul-91-*.7z"
+    "NPC Faces for CoM and G2-91-*.7z"
+  ];
+
   rpgGameData = pkgs.writeShellApplication {
     name = "rpg-game-data";
     runtimeInputs = with pkgs; [coreutils findutils gnugrep gnused gawk bash innoextract unzip p7zip xdg-user-dirs];
     text =
       builtins.replaceStrings
-      ["@gogLibrary@" "@gothicLanguage@" "@rpuZip@" "@etTuZip@" "@arcanumSetup@" "@arcanumMods@"]
+      ["@gogLibrary@" "@gothicLanguage@" "@gothic2Mods@" "@lhiverLanguage@" "@lhiverMods@" "@rpuZip@" "@etTuZip@" "@arcanumSetup@" "@arcanumMods@"]
       [
         cfg.gogLibrary
         cfg.gothicLanguage
+        (lib.escapeShellArgs gothic2Mods)
+        lhiverLanguage
+        (lib.escapeShellArgs lhiverMods)
         "${rpuZip}"
         "${etTuZip}"
         "${pkgs.arcanum-ce}/share/arcanum-ce/setup.sh"
@@ -427,6 +450,13 @@
       desktopName = "Gothic II (OpenGothic)";
       comment = "Gothic II: Night of the Raven on the OpenGothic engine";
       dir = "gothic2";
+      exec = ''${lib.getExe' pkgs.opengothic "Gothic2Notr"} -g2 -g "$game_dir"'';
+    })
+    (mkGameLauncher {
+      name = "gothic2-lhiver";
+      desktopName = "Gothic II: L'Hiver Edition (OpenGothic)";
+      comment = "Gothic II overhauled by L'Hiver Edition (Polish), on OpenGothic";
+      dir = "gothic2-lhiver";
       exec = ''${lib.getExe' pkgs.opengothic "Gothic2Notr"} -g2 -g "$game_dir"'';
     })
   ];

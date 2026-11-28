@@ -9,7 +9,10 @@ set -euo pipefail
 #                     the Fallout 2 engine; needs both games)
 #   Arcanum        -> ~/.local/share/arcanum-ce   (+ UAP 2.0.2, High
 #                     Resolution Patch, Arcanum CE's mods)
-#   Gothic, Gothic 2 Gold -> ~/.local/share/gothic{1,2} (OpenGothic)
+#   Gothic, Gothic 2 Gold -> ~/.local/share/gothic{1,2} (OpenGothic; Gothic
+#                     II with Vurt's Graphics Overhaul)
+#   L'Hiver Edition -> ~/.local/share/gothic2-lhiver (Gothic II overhaul,
+#                     with Vurt's texture-only G2 and CoM Overhaul)
 #
 # Every game is skipped once its folder is complete, and when its installer
 # is not in the library yet, so this is safe to run on every login; saves
@@ -19,6 +22,9 @@ set -euo pipefail
 GOG_DIR="${GOG_DIR:-@gogLibrary@}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 GOTHIC_LANGUAGE="@gothicLanguage@"
+# Mod archive globs (see add_gothic_mods), filled in by Nix.
+gothic2_mods=(@gothic2Mods@)
+lhiver_mods=(@lhiverMods@)
 tmp=""
 
 # Remove the extraction scratch directory on any exit.
@@ -187,23 +193,23 @@ gothic_installers() {
   fi | sort -V
 }
 
-# Gothic 1 or 2 ($1) -> OpenGothic, which reads the installed game folder
-# (Data/*.vdf, _work/Data, system/) and writes its saves into it.
-import_gothic() {
-  local game="$1" dest="$DATA_HOME/gothic$1" installer
+# Gothic 1 or 2 ($2) -> OpenGothic game folder $DATA_HOME/$1, from the GOG
+# installer in language $3 (GOG's windows/en, windows/pl folders; the Polish
+# one is the famous dub), else any language. OpenGothic reads the installed
+# folder (Data/*.vdf, _work/Data, system/) and writes its saves into it.
+install_gothic() {
+  local name="$1" game="$2" language="$3" dest="$DATA_HOME/$1" installer
   if [ -e "$dest/system/.import-done" ]; then
-    echo "gothic$game: already present, skipping"
+    echo "$name: game already present"
     return 0
   fi
-  # Language folders as GOG names them (windows/en, windows/pl; the Polish
-  # one is the famous dub), preferred over any other language found.
-  installer="$(gothic_installers "$game" | grep "/$GOTHIC_LANGUAGE/" | tail -n1 || true)"
+  installer="$(gothic_installers "$game" | grep "/$language/" | tail -n1 || true)"
   if [ -z "$installer" ]; then installer="$(gothic_installers "$game" | tail -n1)"; fi
   if [ -z "$installer" ]; then
-    echo "gothic$game: no installer under $GOG_DIR, skipping"
-    return 0
+    echo "$name: no installer under $GOG_DIR, skipping"
+    return 1
   fi
-  echo "gothic$game: extracting $installer"
+  echo "$name: extracting $installer"
   new_tmp
   local root
   root="$(unpack_game "$installer" keep "Gothic*.exe")"
@@ -212,7 +218,61 @@ import_gothic() {
   move_game "$root" "$dest"
   touch "$dest/system/.import-done"
   cleanup
-  echo "gothic$game: installed to $dest"
+  echo "$name: installed to $dest"
+}
+
+# Lay mod archives (globs $2...) over game folder $DATA_HOME/$1, each once.
+# They are looked for in a mods/ folder of the GOG library (kept there because
+# Nexus files cannot be re-downloaded without Premium). A .7z holds .vdf
+# volumes for Data/; a .zip holds a "Gothic II" folder to merge over the game.
+add_gothic_mods() {
+  local name="$1" dest="$DATA_HOME/$1" glob archive marker
+  shift
+  for glob in "$@"; do
+    archive="$(find "$GOG_DIR" -mindepth 3 -maxdepth 3 -path '*/mods/*' -type f -name "$glob" 2>/dev/null | sort -V | tail -n1)"
+    if [ -z "$archive" ]; then
+      echo "$name: mod $glob not in a mods/ folder of $GOG_DIR, skipping it" >&2
+      continue
+    fi
+    marker="$dest/system/.mod-$(basename "$archive")"
+    if [ -e "$marker" ]; then continue; fi
+    echo "$name: adding $(basename "$archive")"
+    case "$archive" in
+      *.7z) 7z e -y -bd -o"$dest/Data" "$archive" '*.vdf' -r >/dev/null ;;
+      *.zip)
+        new_tmp
+        unzip -q "$archive" -d "$tmp"
+        local top
+        top="$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -n1)"
+        cp -a "$top"/. "$dest"/
+        cleanup
+        ;;
+      *)
+        echo "$name: unknown archive type: $archive" >&2
+        return 1
+        ;;
+    esac
+    touch "$marker"
+  done
+}
+
+# Gothic 1: plain game.
+import_gothic1() {
+  install_gothic gothic1 1 "$GOTHIC_LANGUAGE" || return 0
+}
+
+# Gothic II: Night of the Raven with its graphics mods.
+import_gothic2() {
+  install_gothic gothic2 2 "$GOTHIC_LANGUAGE" || return 0
+  add_gothic_mods gothic2 "${gothic2_mods[@]}"
+}
+
+# Gothic II with L'Hiver Edition: its own folder (the mod replaces the game's
+# scripts and worlds through Data/*.vdf, so it cannot share one with plain
+# Night of the Raven), built from the installer in the mod's language.
+import_gothic2_lhiver() {
+  install_gothic gothic2-lhiver 2 "@lhiverLanguage@" || return 0
+  add_gothic_mods gothic2-lhiver "${lhiver_mods[@]}"
 }
 
 if [ ! -d "$GOG_DIR" ]; then
@@ -240,8 +300,10 @@ wait_step fallout2
 wait_step et-tu
 (trap cleanup EXIT && import_arcanum) &
 wait_step arcanum
-(trap cleanup EXIT && import_gothic 1) &
+(trap cleanup EXIT && import_gothic1) &
 wait_step gothic1
-(trap cleanup EXIT && import_gothic 2) &
+(trap cleanup EXIT && import_gothic2) &
 wait_step gothic2
+(trap cleanup EXIT && import_gothic2_lhiver) &
+wait_step gothic2-lhiver
 exit "$status"
