@@ -123,6 +123,9 @@ class Mod:
     files: list[NexusFile] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # For archives of bare loose files (no StreamingAssets-style folder): the
+    # StreamingAssets subfolder their contents go into ("looseTo" in config).
+    loose_to: str | None = None
 
 
 def api_key() -> str | None:
@@ -334,6 +337,7 @@ def resolve(cfg: dict) -> list[Mod]:
         if not picked:
             mod.warnings.append("no matching downloadable file")
         mod.files.extend(f for f in picked if f.file_id not in {g.file_id for g in mod.files})
+        mod.loose_to = spec.get("looseTo")
 
     listed = set(mods)
     for mod_id, (name, reqs) in mod_meta(game_id, list(mods)).items():
@@ -463,7 +467,13 @@ def unpack(mod: Mod, archives: dict[int, Path]) -> list[str]:
             loose = loose_roots(src)
             for folder, canonical in loose:
                 shutil.copytree(folder, out / "StreamingAssets" / canonical, dirs_exist_ok=True)
-            if not dfmods and not loose:
+            if not dfmods and not loose and mod.loose_to:
+                # Everything but the archive's read-me, as laid out.
+                shutil.copytree(
+                    src, out / "StreamingAssets" / mod.loose_to, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("readme*", "Readme*", "README*"),
+                )
+            elif not dfmods and not loose:
                 notes.append(f"'{f.name}' contained no .dfmod or loose assets")
         state = {
             "modId": mod.mod_id,

@@ -22,6 +22,7 @@ set -euo pipefail
 DEFAULT_LIST="@modList@"
 MODS_DIR="@modsDir@"
 MW_DIR="@morrowindDir@"
+MIRROR="@mirror@"
 UMO_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/umomwd/config.json"
 OPENMW_CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/openmw"
 
@@ -87,7 +88,18 @@ install_list() {
     Ignore umo's "protocol handler is not setup properly" warning: the
     handler is set up by NixOS under a name umo does not check for.
 EOF
+  # The download cache is mirrored on the NAS: restore it first (a fresh
+  # install then needs no Nexus clicks), and copy new downloads back.
+  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/umomwd/archive-cache"
+  if [ -d "$MIRROR" ]; then
+    mkdir -p "$cache"
+    rsync -rt --ignore-existing "$MIRROR"/ "$cache"/
+  fi
   umo install --sync "$list"
+  if [ -d "$MIRROR" ]; then
+    rsync -rt --ignore-existing "$cache"/ "$MIRROR"/ ||
+      echo "warning: could not copy new downloads to $MIRROR" >&2
+  fi
   # umo has copied the --batch downloads into its cache by now.
   momw-batch cleanup "$list" || echo "warning: could not tidy ~/Downloads" >&2
 

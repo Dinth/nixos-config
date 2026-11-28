@@ -169,11 +169,11 @@
 
   openmwModlist = pkgs.writeShellApplication {
     name = "openmw-modlist";
-    runtimeInputs = [momwToolsPack momwBatch pkgs.openmw pkgs.coreutils pkgs.xdg-utils];
+    runtimeInputs = [momwToolsPack momwBatch pkgs.openmw pkgs.coreutils pkgs.xdg-utils pkgs.rsync];
     text =
       builtins.replaceStrings
-      ["@modList@" "@modsDir@" "@morrowindDir@" "@configuratorCfg@"]
-      [cfg.openmw.modList openmwModsDir morrowindDir "${momwConfiguratorCfg}"]
+      ["@modList@" "@modsDir@" "@morrowindDir@" "@configuratorCfg@" "@mirror@"]
+      [cfg.openmw.modList openmwModsDir morrowindDir "${momwConfiguratorCfg}" openmwMirror]
       (builtins.readFile ./openmw-modlist.sh);
   };
 
@@ -264,15 +264,67 @@
       {modId = 1060;} # Tome of Battle Addendum
       {modId = 139;} # Better Ambience: footsteps, weather, dungeon reverb
       {modId = 325;} # Bloodfall: combat blood effects
+      # --- Additions from the most-endorsed DFU mods (2026-11-28) ---
+      # Visual remaster: DREAM (HD textures, sprites, audio) and its
+      # compatibility patches, so the mods above get its style too.
+      {modId = 5;} # DREAM
+      {modId = 911;} # DREAM - Mod Compatibility Patch (required by DREAM)
+      {modId = 409;} # Daggerfall Expanded Textures - DREAM patch
+      {modId = 444;} # Daggerfall Enemy Expansion - DREAM patch
+      {modId = 664;} # DREAM - SKY (on top of Dynamic Skies)
+      {modId = 9;} # Handpainted model replacements
+      {modId = 20;} # Real Grass
+      {modId = 128;} # Distant Terrain
+      # Quality of life. Left out: Transparent Windows (breaks with Beautiful
+      # Villages), Hotkey Bar and Dungeon Loot (no Linux build of the
+      # current version).
+      {modId = 915;} # Main Quest Definitive Edition: no main quest timers and more
+      {modId = 43;} # Taverns Redone
+      {modId = 233;} # Enchanted Compass: minimap
+      {modId = 25;} # Convenient Clock
+      {
+        modId = 21; # DREAM - Convenient Clock compatibility
+        looseTo = "Textures/Img";
+      }
+      {modId = 286;} # Darker Dungeons: douse and take light sources
+      {modId = 222;} # Bestiary
+      # More content.
+      {modId = 520;} # Warm Ashes: wilderness events, encounters, critters
+      {modId = 235;} # Skill Books
+      {modId = 24;} # Daggerfall Skyshards
+      {
+        modId = 137; # Temples and Templar Orders Quest Pack
+        looseTo = "QuestPacks";
+      }
+      {modId = 515;} # Betony Restored: the demo's 25 locations
+      # Survival.
+      {modId = 49;} # Climates and Calories
     ];
   };
 
+  # Nexus archives are mirrored on the NAS (both ways, never deleting): a
+  # fresh install restores them instead of needing a click per file again
+  # (free account) or the API (Premium).
+  dfuMirror = "${builtins.dirOf cfg.gogLibrary}/Daggerfall Unity/mods";
+  openmwMirror = "${cfg.gogLibrary}/The Elder Scrolls III Morrowind GOTY Edition/mods";
+
   dfuMods = pkgs.writeShellApplication {
     name = "dfu-mods";
-    runtimeInputs = with pkgs; [python3 _7zz-rar xdg-utils xdg-user-dirs];
+    runtimeInputs = with pkgs; [python3 _7zz-rar xdg-utils xdg-user-dirs rsync];
     text = ''
       export DFU_MODS_CONFIG=${pkgs.writeText "dfu-mods.json" (builtins.toJSON dfuModList)}
-      exec python3 ${./dfu-mods.py} "$@"
+      mirror=${lib.escapeShellArg dfuMirror}
+      cache="''${XDG_CACHE_HOME:-$HOME/.cache}/dfu-mods/archives"
+      if [ "''${1:-sync}" != sync ] || [ ! -d "$mirror" ]; then
+        exec python3 ${./dfu-mods.py} "$@"
+      fi
+      mkdir -p "$cache"
+      rsync -rt --ignore-existing "$mirror"/ "$cache"/
+      status=0
+      python3 ${./dfu-mods.py} "$@" || status=$?
+      rsync -rt --ignore-existing "$cache"/ "$mirror"/ ||
+        echo "dfu-mods: could not copy new archives to $mirror" >&2
+      exit "$status"
     '';
   };
 
