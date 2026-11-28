@@ -77,16 +77,26 @@
   # unit is gated on a checkpoint existing in ~/Models/sd, so it stays
   # dormant until one is downloaded.
   stableDiffusion.enable = true;
-  # Three checkpoints, switched at runtime with `sd-switch <name>`. The active
-  # one is a symlink seeded only when absent, so a switch is not undone by the
-  # next rebuild. anime is the default: it is what the RP prompt prefixes
-  # ("best quality, absurdres, masterpiece") are written for.
+  # Models switched at runtime with `sd-switch <name>`. The active name is a
+  # file seeded only when absent, so a switch is not undone by the next
+  # rebuild. anima (WAI ANIMA v1.0) is the default: on two-character scenes
+  # described in sentences, which is what RP image prompts are, it kept the
+  # characters apart where WAI v14 merged them into one (2026-11-28 test).
+  # It is ~2.5x slower (144 s vs 55-66 s at 1024x1024, 24 steps) and needs
+  # different image settings in SillyBunny (er_sde, simple, CFG 4.5); anime
+  # stays as the fast SDXL fallback.
   stableDiffusion.checkpoints = {
+    anima = {
+      diffusionModel = "/home/michal/Models/sd/anima/waiANIMA_v10Base10.safetensors";
+      llm = "/home/michal/Models/sd/anima/qwen_3_06b_base.safetensors";
+      vae = "/home/michal/Models/sd/anima/qwen_image_vae.safetensors";
+      extraFlags = ["--flow-shift" "3"];
+    };
     anime = "/home/michal/Models/sd/waiNSFWIllustrious_v14.safetensors";
     photo = "/home/michal/Models/sd/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors";
     base = "/home/michal/Models/sd/model.safetensors";
   };
-  stableDiffusion.defaultCheckpoint = "anime";
+  stableDiffusion.defaultCheckpoint = "anima";
   # SDXL parks 6.6 GiB in VRAM, which the LLM also wants; --offload-to-cpu
   # keeps the weights in RAM (there is 62 GiB of it) and pulls them in only
   # while an image is actually being generated.

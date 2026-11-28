@@ -10,29 +10,107 @@
   primaryHome = config.users.users.${primaryUsername}.home;
   primaryGroup = config.users.users.${primaryUsername}.group;
 
-  # sd-server loads exactly one checkpoint, chosen at startup, so switching
-  # means repointing a symlink and restarting rather than any API call.
-  activeLink = "${cfg.checkpointsDir}/active.safetensors";
+  # nixos-26.05 froze stable-diffusion-cpp at master-625 (May 2026). Newer
+  # model families need much later releases: Anima runs 5-7x faster on this
+  # card at master-1147, and MOSS-Image is not supported at all before
+  # 2026-10-16. Pinned here until the release branch catches up; nixpkgs
+  # master already tracks upstream (NixOS/nixpkgs#593893).
+  pinnedSdCpp = let
+    rev = "master-1147-3b0426f";
+  in
+    pkgs.stable-diffusion-cpp-vulkan.overrideAttrs (_: {
+      version = rev;
+      src = pkgs.fetchFromGitHub {
+        owner = "leejet";
+        repo = "stable-diffusion.cpp";
+        inherit rev;
+        hash = "sha256-LTeB0mn8hGkldMOmlRZiULPtBt9IPWt/oOFZBzMftrY=";
+        fetchSubmodules = true;
+      };
+    });
 
-  # `sd-switch <name>` relinks and restarts; with no argument it lists what is
-  # declared and marks the live one. The name -> file mapping is baked in from
-  # cfg.checkpoints, so only a declared checkpoint can ever be selected.
+  # sd-server loads exactly one model, chosen at startup, so switching means
+  # recording a name and restarting rather than any API call. A plain symlink
+  # cannot describe multi-file models (Anima: diffusion model + LLM text
+  # encoder + VAE), hence a file holding the checkpoint's name.
+  activeFile = "${cfg.checkpointsDir}/active";
+
+  isSingleFile = value: !builtins.isAttrs value;
+
+  # sd-server arguments for one declared checkpoint.
+  modelArgs = value:
+    if isSingleFile value
+    then ["-m" (toString value)]
+    else
+      ["--diffusion-model" (toString value.diffusionModel)]
+      ++ lib.optionals (value.llm != null) ["--llm" (toString value.llm)]
+      ++ lib.optionals (value.vae != null) ["--vae" (toString value.vae)]
+      ++ value.extraFlags;
+
+  # The file sd-switch checks before switching: the whole checkpoint, or its
+  # diffusion model.
+  primaryFile = value:
+    toString (
+      if isSingleFile value
+      then value
+      else value.diffusionModel
+    );
+
+  commonArgs =
+    [
+      "--listen-ip"
+      "127.0.0.1"
+      "--listen-port"
+      (toString cfg.port)
+      # Both cut VRAM, which matters because llama-server is usually holding
+      # most of the card already. "off,diffusion=on" is what the deprecated
+      # --diffusion-fa meant: flash attention for the diffusion model only.
+      "--flash-attn"
+      "off,diffusion=on"
+      "--vae-tiling"
+    ]
+    ++ cfg.extraFlags;
+
+  # Starts sd-server for whichever checkpoint the active file names.
+  sdLaunch = pkgs.writeShellApplication {
+    name = "sd-server-launch";
+    runtimeInputs = [pkgs.coreutils];
+    text = ''
+      name="$(cat ${lib.escapeShellArg activeFile})"
+      case "$name" in
+      ${lib.concatStrings (lib.mapAttrsToList (name: value: ''
+          ${lib.escapeShellArg name})
+            exec ${lib.escapeShellArgs ([(lib.getExe' cfg.package "sd-server")] ++ commonArgs ++ modelArgs value)}
+            ;;
+        '')
+        cfg.checkpoints)}
+        *)
+          echo "sd-server-launch: ${activeFile} names unknown checkpoint '$name'" >&2
+          exit 1
+          ;;
+      esac
+    '';
+  };
+
+  # `sd-switch <name>` records the name and restarts; with no argument it
+  # lists what is declared and marks the live one. Only a declared checkpoint
+  # can ever be selected.
   sdSwitch = pkgs.writeShellApplication {
     name = "sd-switch";
     runtimeInputs = [pkgs.systemd pkgs.coreutils];
     text = ''
       declare -A checkpoints=(
         ${lib.concatStringsSep "\n        " (
-        lib.mapAttrsToList (name: path: ''["${name}"]="${path}"'') cfg.checkpoints
+        lib.mapAttrsToList (name: value: ''[${lib.escapeShellArg name}]=${lib.escapeShellArg (primaryFile value)}'') cfg.checkpoints
       )}
       )
 
       # No argument: show what is declared and which one is live.
       if [ $# -eq 0 ]; then
-        current="$(readlink -f ${activeLink} 2>/dev/null || echo none)"
+        current="$(cat ${lib.escapeShellArg activeFile} 2>/dev/null || echo none)"
         for name in "''${!checkpoints[@]}"; do
           marker=" "
-          [ "''${checkpoints[$name]}" = "$current" ] && marker="*"
+          [ "$name" = "$current" ] && marker="*"
           printf '%s %s -> %s\n' "$marker" "$name" "''${checkpoints[$name]}"
         done
         exit 0
@@ -48,7 +126,7 @@
         exit 1
       fi
 
-      ln -sfn "$target" ${activeLink}
+      printf '%s' "$1" > ${lib.escapeShellArg activeFile}
       systemctl restart sd-server.service
       echo "sd-switch: now serving $1 ($target)"
     '';
@@ -71,20 +149,62 @@ in {
       '';
     };
 
+    package = mkOption {
+      type = lib.types.package;
+      default = pinnedSdCpp;
+      defaultText = lib.literalMD "nixpkgs' `stable-diffusion-cpp-vulkan` pinned to a newer upstream release";
+      description = "stable-diffusion.cpp build providing sd-server (must have a Vulkan backend).";
+    };
+
     checkpointsDir = mkOption {
       type = lib.types.path;
       default = "${primaryHome}/Models/sd";
       defaultText = lib.literalExpression ''"''${primaryHome}/Models/sd"'';
-      description = "Directory holding the checkpoints and the active symlink.";
+      description = "Directory holding the checkpoints and the `active` file naming the live one.";
     };
 
     checkpoints = mkOption {
-      type = lib.types.attrsOf lib.types.path;
+      type = lib.types.attrsOf (lib.types.either lib.types.path (lib.types.submodule {
+        options = {
+          diffusionModel = mkOption {
+            type = lib.types.path;
+            description = "Standalone diffusion model (`--diffusion-model`).";
+          };
+          llm = mkOption {
+            type = lib.types.nullOr lib.types.path;
+            default = null;
+            description = "LLM text encoder (`--llm`), e.g. Qwen3 for Anima.";
+          };
+          vae = mkOption {
+            type = lib.types.nullOr lib.types.path;
+            default = null;
+            description = "Standalone VAE (`--vae`).";
+          };
+          extraFlags = mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [];
+            example = ["--flow-shift" "3"];
+            description = "Flags only this model needs.";
+          };
+        };
+      }));
       default = {};
-      example = lib.literalExpression ''{anime = "/home/michal/Models/sd/wai.safetensors";}'';
+      example = lib.literalExpression ''
+        {
+          anime = "/home/michal/Models/sd/wai.safetensors";
+          anima = {
+            diffusionModel = "/home/michal/Models/sd/anima/waiANIMA_v10Base10.safetensors";
+            llm = "/home/michal/Models/sd/anima/qwen_3_06b_base.safetensors";
+            vae = "/home/michal/Models/sd/anima/qwen_image_vae.safetensors";
+            extraFlags = ["--flow-shift" "3"];
+          };
+        }
+      '';
       description = ''
-        Checkpoints selectable with `sd-switch`. Declaring one here does not
-        download it -- the entry simply becomes a name the switch accepts.
+        Models selectable with `sd-switch`: a single-file checkpoint (SDXL and
+        the like, loaded with `-m`), or the parts of a split model. Declaring
+        one here does not download it -- the entry simply becomes a name the
+        switch accepts.
       '';
     };
 
@@ -92,8 +212,8 @@ in {
       type = lib.types.nullOr lib.types.str;
       default = null;
       description = ''
-        Which of `checkpoints` the active symlink is seeded with. Seeded only
-        when the symlink does not exist, so a runtime `sd-switch` survives
+        Which of `checkpoints` the active file is seeded with. Seeded only
+        when the file does not exist, so a runtime `sd-switch` survives
         rebuilds instead of being reverted by the next activation.
       '';
     };
@@ -121,8 +241,8 @@ in {
       after = ["network.target"];
       wantedBy = ["multi-user.target"];
 
-      # Skip cleanly rather than fail when no checkpoint is present yet.
-      unitConfig.ConditionPathExists = activeLink;
+      # Skip cleanly rather than fail when no checkpoint has been chosen yet.
+      unitConfig.ConditionPathExists = activeFile;
 
       environment = {
         # Same reasoning as llama-cpp: pin RADV so enumeration cannot pick
@@ -133,22 +253,7 @@ in {
 
       serviceConfig = {
         Type = "simple";
-        ExecStart = lib.escapeShellArgs (
-          [
-            (lib.getExe' pkgs.stable-diffusion-cpp-vulkan "sd-server")
-            "--listen-ip"
-            "127.0.0.1"
-            "--listen-port"
-            (toString cfg.port)
-            "-m"
-            activeLink
-            # Both cut VRAM, which matters because llama-server is usually
-            # holding most of the card already.
-            "--diffusion-fa"
-            "--vae-tiling"
-          ]
-          ++ cfg.extraFlags
-        );
+        ExecStart = lib.getExe sdLaunch;
 
         # Runs as the primary user for the same reason llama-cpp does: the
         # checkpoints live in ~/Models, which a DynamicUser cannot reach.
@@ -185,8 +290,8 @@ in {
       };
     };
 
-    # `L` rather than `L+`: seed the symlink once, then leave runtime
-    # sd-switch choices alone. L+ would silently revert the active checkpoint
+    # `f` rather than `f+`: seed the active file once, then leave runtime
+    # sd-switch choices alone. f+ would silently revert the active checkpoint
     # on every rebuild.
     systemd.tmpfiles.settings.sd-models =
       {
@@ -197,10 +302,11 @@ in {
         };
       }
       // lib.optionalAttrs (cfg.defaultCheckpoint != null) {
-        "${activeLink}".L = {
+        "${activeFile}".f = {
+          mode = "0644";
           user = primaryUsername;
           group = primaryGroup;
-          argument = cfg.checkpoints.${cfg.defaultCheckpoint};
+          argument = cfg.defaultCheckpoint;
         };
       };
 
