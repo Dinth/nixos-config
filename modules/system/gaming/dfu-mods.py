@@ -8,7 +8,10 @@ Purpose:
     for Windows is swapped for the same mod's Linux build. Without Nexus
     Premium archives cannot be fetched by API, so each missing one is opened
     in the browser for a manual "Slow download" and picked up from the
-    downloads folder. Archives are unpacked into a staging area
+    downloads folder. With a Premium account's API key (NEXUS_API_KEY, else
+    the one umo stored in ~/.config/umomwd/config.json) archives are fetched
+    directly instead, and only what that fails for is opened in the browser
+    (not at all with DFU_MODS_NO_BROWSER=1). Archives are unpacked into a staging area
     ($XDG_DATA_HOME/daggerfall-unity/mods); the daggerfall-unity launcher
     calls `dfu-mods deploy` to link them into its per-user game tree.
 
@@ -35,11 +38,14 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 API = "https://api.nexusmods.com/v2/graphql"
+API_V1 = "https://api.nexusmods.com/v1"
 USER_AGENT = "dfu-mods/1.0 (nixos-config)"
 # File categories that are still offered for download.
 LIVE = {"MAIN", "OPTIONAL", "UPDATE", "MISCELLANEOUS"}
@@ -117,6 +123,56 @@ class Mod:
     files: list[NexusFile] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+
+
+def api_key() -> str | None:
+    """The Nexus API key: NEXUS_API_KEY, else the one umo (OpenMW) stored."""
+    key = os.environ.get("NEXUS_API_KEY")
+    if key:
+        return key
+    try:
+        cfg = json.loads((xdg("XDG_CONFIG_HOME", ".config") / "umomwd" / "config.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return cfg.get("NEXUS_API_KEY") or None
+
+
+def v1(path: str, key: str) -> object:
+    """GET a Nexus v1 API path with the API key."""
+    req = urllib.request.Request(f"{API_V1}/{path}", headers={"apikey": key, "User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.load(resp)
+
+
+def is_premium(key: str) -> bool:
+    """True when the key's account may fetch download links by API."""
+    try:
+        return bool(v1("users/validate.json", key).get("is_premium"))  # type: ignore[union-attr]
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return False
+
+
+def api_download(game: str, mod: Mod, f: NexusFile, key: str) -> Path | None:
+    """Fetch one file straight into the archive cache (Premium only).
+
+    Saved as <file id>--<file name>, the name the browser route gets too.
+    """
+    base = f"games/{game}/mods/{mod.mod_id}/files/{f.file_id}"
+    try:
+        name = v1(f"{base}.json", key)["file_name"]  # type: ignore[index]
+        links = v1(f"{base}/download_link.json", key)
+        # The CDN link carries the raw file name, spaces included.
+        url = urllib.parse.quote(links[0]["URI"], safe=":/?&=%+@")  # type: ignore[index]
+        target = ARCHIVES / f"{f.file_id}--{name}"
+        part = target.with_name(target.name + ".part")
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=120) as resp, open(part, "wb") as out:
+            shutil.copyfileobj(resp, out, 1 << 20)
+        part.rename(target)
+        return target
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError) as err:
+        print(f"  API download failed for {mod.name}: {f.name}: {err}")
+        return None
 
 
 def graphql(query: str, variables: dict | None = None) -> dict:
@@ -471,6 +527,22 @@ def cmd_sync(cfg: dict, batch: int) -> int:
     todo = [m for m in mods if m.files and not is_current(m)]
     downloads = downloads_dir()
     pending = [(m, f) for m in todo for f in m.files if not find_archive(m.mod_id, f, downloads)]
+    key = api_key()
+    if pending and key and is_premium(key):
+        print(f"\nPremium account: fetching {len(pending)} file(s) by API")
+
+        def fetch(item: tuple[Mod, NexusFile]) -> bool:
+            path = api_download(cfg["game"], item[0], item[1], key)
+            if path:
+                print(f"  got {path.name}")
+            return path is not None
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            done = list(pool.map(fetch, pending))
+        pending = [item for item, ok in zip(pending, done) if not ok]
+    if pending and os.environ.get("DFU_MODS_NO_BROWSER"):
+        print(f"\n{len(pending)} file(s) left; not opening pages (DFU_MODS_NO_BROWSER)")
+        pending = []
     if pending:
         print(
             f"\n{len(pending)} file(s) to download. Pages open {batch} at a time; on each click"
