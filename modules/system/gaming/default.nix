@@ -305,6 +305,36 @@
     sha256 = "1vhqzhmwh03winas7d5yldxfgx0c45cwh883212qk7yvam5x843m";
   };
 
+  # BGforgeNet's 44.1 kHz music (the Restoration Project already carries it
+  # for Fallout 2), for Et Tu's Fallout 1 tracks.
+  hqMusicZip = pkgs.fetchurl {
+    url = "https://github.com/BGforgeNet/Fallout2-HQ-music/releases/download/v8.1/fallout_music_hq_v8.1.zip";
+    sha256 = "0v06bpdpy7s24vy1a18pgydqs4cb3gn37zamyqp8r11v2b370sml";
+  };
+  # Et Tu's optional mini-mods to switch on (its defaults stay on). Left
+  # off: InterfaceUpscaled (needs sfall's ExpandWorldMap, which fallout2-ce
+  # lacks: it would crash), Robodog, new premades, character randomizer,
+  # Fallout 1 barter formula, AI-voiced alternative Junktown endings, and
+  # language packs.
+  etTuMods = [
+    "ShowLootWeight" # carry weight on loot/steal screens
+    "fo1_footprints" # footprints in sand
+    "fo1_v15_rework" # Vault 15 entrance closer to Fallout 2's
+    "fo1_alternative_forcefields" # animated force fields
+  ];
+
+  # Arcanum content mods from Nexus (archives in the GOG library's Arcanum
+  # mods/ folder), merged over the game after UAP; all data-only.
+  # Not here: Companion Train Travel & Social Fixes and the Community Voice
+  # Over volumes ship as Windows (Electron) installers that patch the game
+  # at install time, and AI-upscaled cinematics (Arcanum CE plays no movies
+  # on Linux).
+  arcanumExtra = [
+    "Arcanum Improved Description 13 *.zip" # item descriptions, keywords
+    "Arcanum Crafting Manuals Cover-1-*.zip" # manual icons show their skill
+    "Arcanum Player's Guide Book-19-*.7z" # readable player's guide
+  ];
+
   # Arcanum CE's optional mods to turn on. Left off: Combat Rebalance
   # (preview), Encounter Variety (experimental draft), Initiative and
   # Awareness (untested in a game), Simultaneous Turns (changes turn-based
@@ -347,13 +377,16 @@
     runtimeInputs = with pkgs; [coreutils findutils gnugrep gnused gawk bash innoextract unzip p7zip xdg-user-dirs];
     text =
       builtins.replaceStrings
-      ["@gogLibrary@" "@gothicLanguage@" "@gothic2Mods@" "@lhiverLanguage@" "@lhiverMods@" "@rpuZip@" "@etTuZip@" "@arcanumSetup@" "@arcanumMods@"]
+      ["@gogLibrary@" "@gothicLanguage@" "@gothic2Mods@" "@lhiverLanguage@" "@lhiverMods@" "@etTuMods@" "@arcanumExtra@" "@hqMusicZip@" "@rpuZip@" "@etTuZip@" "@arcanumSetup@" "@arcanumMods@"]
       [
         cfg.gogLibrary
         cfg.gothicLanguage
         (lib.escapeShellArgs gothic2Mods)
         lhiverLanguage
         (lib.escapeShellArgs lhiverMods)
+        (lib.escapeShellArgs etTuMods)
+        (lib.escapeShellArgs arcanumExtra)
+        "${hqMusicZip}"
         "${rpuZip}"
         "${etTuZip}"
         "${pkgs.arcanum-ce}/share/arcanum-ce/setup.sh"

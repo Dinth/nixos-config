@@ -25,6 +25,8 @@ GOTHIC_LANGUAGE="@gothicLanguage@"
 # Mod archive globs (see add_gothic_mods), filled in by Nix.
 gothic2_mods=(@gothic2Mods@)
 lhiver_mods=(@lhiverMods@)
+et_tu_mods=(@etTuMods@)
+arcanum_extra=(@arcanumExtra@)
 tmp=""
 
 # Remove the extraction scratch directory on any exit.
@@ -145,6 +147,73 @@ import_et_tu() {
   bash "$dest/undat.sh" "$f1/master.dat"
   touch "$dest/.undat-done"
   echo "et-tu: installed to $dest"
+}
+
+# Et Tu extras, each once: switch on the optional mini-mods in $ET_TU_MODS
+# (they ship commented out in mods/mods_order.txt), and BGforgeNet's 44 kHz
+# music in place of Fallout 1's 22 kHz tracks.
+et_tu_extras() {
+  local dest="$DATA_HOME/fallout2-ce/Fallout1in2" mod order
+  if [ ! -e "$dest/.undat-done" ]; then return 0; fi
+  order="$dest/mods/mods_order.txt"
+  for mod in "${et_tu_mods[@]}"; do
+    if grep -qx "$mod" <(tr -d '\r' <"$order"); then continue; fi
+    echo "et-tu: enabling $mod"
+    sed -i "s/^;$mod\r\?\$/$mod/" "$order"
+    if ! grep -qx "$mod" <(tr -d '\r' <"$order"); then echo "$mod" >>"$order"; fi
+  done
+  if [ ! -e "$dest/.hq-music-done" ]; then
+    echo "et-tu: installing the HQ music"
+    local music="$dest/data/sound/music" file lower
+    mkdir -p "$music"
+    unzip -q -o "@hqMusicZip@" -d "$music"
+    # Fallout 1's own tracks come out of master.dat in upper case; drop each
+    # one the HQ pack replaces, so only one spelling is left.
+    for file in "$music"/*; do
+      lower="$(basename "$file" | tr '[:upper:]' '[:lower:]')"
+      if [ "$(basename "$file")" != "$lower" ] && [ -e "$music/$lower" ]; then rm -f "$file"; fi
+    done
+    touch "$dest/.hq-music-done"
+  fi
+}
+
+# Arcanum mods (archive globs in $ARCANUM_EXTRA, kept in the GOG library's
+# Arcanum mods/ folder, as Nexus files cannot be re-fetched without Premium),
+# merged over the game folder once each. Each archive holds data/ and/or
+# modules/, at its top or inside one folder. Afterwards the cached map state
+# (the extensionless files in modules/Arcanum/maps) is cleared, as the mods'
+# instructions say, so the edited map objects are read again.
+arcanum_extras() {
+  local dest="$DATA_HOME/arcanum-ce" glob archive marker root sub changed=0
+  if [ ! -e "$dest/arcanum-ce.cfg" ]; then return 0; fi
+  for glob in "${arcanum_extra[@]}"; do
+    archive="$(find "$GOG_DIR" -mindepth 3 -maxdepth 3 -path '*/mods/*' -type f -name "$glob" 2>/dev/null | sort -V | tail -n1)"
+    if [ -z "$archive" ]; then
+      echo "arcanum: mod $glob not in a mods/ folder of $GOG_DIR, skipping it" >&2
+      continue
+    fi
+    marker="$dest/.mod-$(basename "$archive")"
+    if [ -e "$marker" ]; then continue; fi
+    echo "arcanum: adding $(basename "$archive")"
+    new_tmp
+    7z x -y -bd -o"$tmp/x" "$archive" >/dev/null
+    root="$(find "$tmp/x" -maxdepth 2 -type d \( -name modules -o -name data \) | head -n1)"
+    if [ -z "$root" ]; then
+      echo "arcanum: no data/ or modules/ in $archive" >&2
+      cleanup
+      return 1
+    fi
+    root="$(dirname "$root")"
+    for sub in data modules; do
+      if [ -d "$root/$sub" ]; then cp -r --no-preserve=mode "$root/$sub" "$dest"/; fi
+    done
+    cleanup
+    touch "$marker"
+    changed=1
+  done
+  if [ "$changed" = 1 ]; then
+    find "$dest/modules/Arcanum/maps" -maxdepth 1 -type f ! -name '*.*' -delete
+  fi
 }
 
 # Arcanum -> Arcanum CE, through the release's own setup.sh: it unpacks the
@@ -298,8 +367,12 @@ wait_step fallout
 wait_step fallout2
 (trap cleanup EXIT && import_et_tu) &
 wait_step et-tu
+(trap cleanup EXIT && et_tu_extras) &
+wait_step et-tu-extras
 (trap cleanup EXIT && import_arcanum) &
 wait_step arcanum
+(trap cleanup EXIT && arcanum_extras) &
+wait_step arcanum-mods
 (trap cleanup EXIT && import_gothic1) &
 wait_step gothic1
 (trap cleanup EXIT && import_gothic2) &
