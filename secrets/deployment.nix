@@ -103,6 +103,14 @@
       group = "users";
       mode = "0400";
     };
+    # Client bearer for the tandoor-mcp container (komodo_library tandoor
+    # stack, TANDOOR_MCP_HTTP_TOKEN in Komodo) used by ~/Documents/food.
+    tandoor-mcp-token = {
+      file = ./tandoor-mcp-token.age;
+      owner = "michal";
+      group = "users";
+      mode = "0400";
+    };
     nextcloud-mcp-auth = {
       file = ./nextcloud-mcp-auth.age;
       owner = "michal";
