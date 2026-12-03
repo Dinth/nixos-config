@@ -112,6 +112,14 @@
     };
   };
 
+  # Prints the Tandoor MCP bearer header as JSON for Claude Code's
+  # headersHelper (see projectMcpServers.food.tandoor).
+  tandoorMcpHeaders = pkgs.writeShellScript "tandoor-mcp-headers" ''
+    set -euo pipefail
+    ${lib.getExe pkgs.jq} -cn --rawfile t ${config.age.secrets.tandoor-mcp-token.path or "/run/agenix/tandoor-mcp-token"} \
+      '{Authorization: ("Bearer " + ($t | rtrimstr("\n")))}'
+  '';
+
   # Project-scope MCP servers, written as .mcp.json into ~/Documents/<project>
   # so finance, health and food data only load inside their own workspace rather
   # than every session. The project instructions are the AGENTS.md shared with
@@ -160,12 +168,14 @@
       # Tandoor recipes MCP (Cliftonz/tandoor-recipe-mcp, komodo_library
       # tandoor stack) — recipes, meal plans, shopping lists, cook log. Stateless
       # HTTP behind Traefik's mcptandoor entrypoint (mcp-allowlist) plus its
-      # own bearer: the ragenix `tandoor-mcp-token` secret, exported as
-      # TANDOOR_MCP_TOKEN at shell startup (same trick as firefly).
+      # own bearer from the ragenix `tandoor-mcp-token` secret. Read by a
+      # headersHelper rather than ''${ENV} expansion, so it doesn't depend on the
+      # launching shell having sourced .zshrc after the secret appeared (an
+      # empty var yields "Bearer " and a 401 with OAuth fallback disabled).
       tandoor = {
         type = "http";
         url = "http://10.10.1.13:5139/mcp";
-        headers.Authorization = "Bearer \${TANDOOR_MCP_TOKEN:-}";
+        headersHelper = toString tandoorMcpHeaders;
       };
       # Grocy MCP (mcp-grocy-api, grocy stack) — stock, shopping list, chores,
       # Grocy recipes/meal plan. No client auth; mcp-allowlist only.
