@@ -10,11 +10,14 @@
   cfg = config.gaming;
   primaryUsername = config.primaryUser.name;
 
-  # wineWow64Packages.staging with wine-prefix-sync.sh in front of `wine` and
-  # every program linked to it: updates a prefix once per Wine build, which
-  # Wine itself never does on Nix (store mtimes are all 1).
+  # wineWow64Packages.stagingFull with wine-prefix-sync.sh in front of `wine`
+  # and every program linked to it: updates a prefix once per Wine build,
+  # which Wine itself never does on Nix (store mtimes are all 1). Full, not
+  # plain staging: only it has GStreamer, and Wine's Media Foundation video
+  # decoders (H.264 etc., used by Unity's VideoPlayer) live in winegstreamer;
+  # plain staging's FFmpeg winedmo only demuxes.
   wineSynced = let
-    base = pkgs.wineWow64Packages.staging;
+    base = pkgs.wineWow64Packages.stagingFull;
     sync = pkgs.writeShellApplication {
       name = "wine-prefix-sync";
       text =

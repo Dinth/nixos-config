@@ -41,9 +41,14 @@ sync_prefix() {
   # Foundation's MP4/ASF byte-stream handlers still try the GStreamer one
   # first and fail, so videos (Unity's VideoPlayer) never play. The switch
   # sends them to the FFmpeg-based winedmo instead.
+  # A build with winegstreamer handles the whole pipeline itself, so the
+  # switch (left by an earlier build) is removed again.
   if [[ ! -e @wine@/lib/wine/x86_64-windows/winegstreamer.dll ]]; then
     WINEDEBUG=-all "$real_wine" reg add 'HKCU\Software\Wine\MediaFoundation' \
       /v DisableGstByteStreamHandler /t REG_DWORD /d 1 /f >/dev/null {lock}>&-
+  else
+    WINEDEBUG=-all "$real_wine" reg delete 'HKCU\Software\Wine\MediaFoundation' \
+      /v DisableGstByteStreamHandler /f >/dev/null 2>&1 {lock}>&- || true
   fi
   printf '%s\n' "@wine@" >"$stamp"
 }
@@ -59,5 +64,8 @@ if [[ "$(recorded_build)" != "@wine@" ]]; then
   exec {lock}>&-
 fi
 
-# Keep argv[0]: Wine picks the program (wineboot, winecfg, ...) from it.
-exec -a "$0" "$real_wine" "$@"
+# Run the same-named program of the real build (wine, winecfg, winepath, ...):
+# Wine picks the program from argv[0], and where bin/wine is itself a
+# makeWrapper script (stagingFull, for the GStreamer plugin path) an argv[0]
+# set with `exec -a` is lost, so exec'ing bin/wine would always run plain wine.
+exec "@wine@/bin/${0##*/}" "$@"
