@@ -10,6 +10,40 @@
   cfg = config.gaming;
   primaryUsername = config.primaryUser.name;
 
+  # wineWow64Packages.staging with wine-prefix-sync.sh in front of `wine` and
+  # every program linked to it: updates a prefix once per Wine build, which
+  # Wine itself never does on Nix (store mtimes are all 1).
+  wineSynced = let
+    base = pkgs.wineWow64Packages.staging;
+    sync = pkgs.writeShellApplication {
+      name = "wine-prefix-sync";
+      text =
+        builtins.replaceStrings
+        ["@wine@" "@wineName@" "@find@" "@chmod@" "@mkdir@" "@flock@"]
+        [
+          "${base}"
+          base.name
+          (lib.getExe' pkgs.findutils "find")
+          (lib.getExe' pkgs.coreutils "chmod")
+          (lib.getExe' pkgs.coreutils "mkdir")
+          (lib.getExe' pkgs.util-linux "flock")
+        ]
+        (builtins.readFile ./wine-prefix-sync.sh);
+    };
+  in
+    pkgs.symlinkJoin {
+      name = "${base.name}-prefix-sync";
+      paths = [base];
+      postBuild = ''
+        for f in ${base}/bin/*; do
+          name=$(basename "$f")
+          if [ "$name" = wine ] || [ "$(readlink "$f")" = wine ]; then
+            ln -sfn ${lib.getExe sync} "$out/bin/$name"
+          fi
+        done
+      '';
+    };
+
   # Unpacks Diablo/Hellfire and Heroes 3 data from the GOG installers on the
   # NAS into the per-user data dirs DamnationX/DevilutionX and VCMI read, and turns a
   # Steam install of Heroes 3 HD Edition into VCMI's "hd-edition" mod.
@@ -709,7 +743,7 @@ in {
           (lutris.override {
             extraPkgs = pkgs:
               with pkgs; [
-                wineWow64Packages.staging
+                wineSynced
                 winetricks
                 dxvk
                 vkd3d
@@ -733,7 +767,7 @@ in {
           protonplus
           winetricks
           umu-launcher
-          wineWow64Packages.staging
+          wineSynced
 
           # Morrowind: OpenMW 0.51 plus the Modding-OpenMW.com tooling;
           # `openmw-modlist` installs and configures the mod list.
