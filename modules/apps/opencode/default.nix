@@ -33,9 +33,10 @@
     done
   '';
 
-  # Project-scoped MCPs: firefly and healthlog only load inside their own
-  # workspace (~/Documents/finance, ~/Documents/health) instead of every
-  # session, so finance/health data stays out of unrelated work. Each folder
+  # Project-scoped MCPs: firefly, healthlog and tandoor/grocy only load inside
+  # their own workspace (~/Documents/finance, ~/Documents/health,
+  # ~/Documents/food) instead of every session, so that data stays out of
+  # unrelated work. Each folder
   # gets an opencode.json (merged over the global config by opencode) plus a
   # shared AGENTS.md that claude-code's CLAUDE.md imports.
   # Trading 212 MCP wrapper (projects/finance/trading212-mcp.nix). Falls back
@@ -82,6 +83,27 @@
       healthlog = {
         type = "remote";
         url = "https://health.wickhay.uk/mcp";
+        enabled = true;
+        timeout = 20000;
+      };
+    };
+    food = {
+      # Tandoor recipes MCP (komodo_library tandoor stack, Traefik :5139 with
+      # mcp-allowlist) — bearer from the ragenix `tandoor-mcp-token` secret,
+      # exported as $TANDOOR_MCP_TOKEN in zsh below.
+      tandoor = {
+        type = "remote";
+        url = "http://10.10.1.13:5139/mcp";
+        enabled = true;
+        timeout = 20000;
+        headers = {
+          Authorization = "Bearer {env:TANDOOR_MCP_TOKEN}";
+        };
+      };
+      # Grocy MCP (grocy stack, Traefik :5135, mcp-allowlist, no client auth).
+      grocy = {
+        type = "remote";
+        url = "http://10.10.1.13:5135/mcp";
         enabled = true;
         timeout = 20000;
       };
@@ -142,8 +164,8 @@ in {
         mode = "0400";
       };
     })
-    # Private context for the finance / health workspaces (holdings, amounts,
-    # goals, conditions) — the AGENTS.md beside it is public, this isn't.
+    # Private context for the finance / health / food workspaces (holdings,
+    # amounts, goals, conditions, diet) — the AGENTS.md beside it is public, this isn't.
     # Decrypted straight into the workspace as PERSONAL.md, which both agents
     # load (opencode `instructions`, claude-code `@PERSONAL.md`). Edit with
     # `ragenix -e <name>-personal.age` in secrets/. Guarded per file so a
@@ -160,7 +182,7 @@ in {
           mode = "0400";
           path = "${config.users.users.${primaryUsername}.home}/Documents/${project}/PERSONAL.md";
         };
-      }) ["finance" "health"]))
+      }) ["finance" "health" "food"]))
     # On a fresh Mac the agenix launchd job links mosyle.md before Home
     # Manager has run, creating ~/.config/opencode/knowledge as root, and HM
     # (running as the user) then can't link the topics below beside it.
@@ -215,11 +237,13 @@ in {
         home.file.".config/opencode/knowledge/docker.md".source = ./knowledge/docker.md;
         home.file.".config/opencode/knowledge/homeassistant.md".source = ./knowledge/homeassistant.md;
         home.file.".config/opencode/knowledge/nixos.md".source = ./knowledge/nixos.md;
-        # Finance / health workspaces (see projectMcpServers above).
+        # Finance / health / food workspaces (see projectMcpServers above).
         home.file."Documents/finance/AGENTS.md".source = ./projects/finance/AGENTS.md;
         home.file."Documents/finance/opencode.json".text = projectConfig projectMcpServers.finance;
         home.file."Documents/health/AGENTS.md".source = ./projects/health/AGENTS.md;
         home.file."Documents/health/opencode.json".text = projectConfig projectMcpServers.health;
+        home.file."Documents/food/AGENTS.md".source = ./projects/food/AGENTS.md;
+        home.file."Documents/food/opencode.json".text = projectConfig projectMcpServers.food;
         home.file.".config/opencode/skills" = {
           source = ./skills;
           recursive = true;
@@ -236,6 +260,9 @@ in {
           fi
           if [ -r "${config.age.secrets.firefly-mcp-token.path}" ]; then
             export FIREFLY_MCP_TOKEN="$(< "${config.age.secrets.firefly-mcp-token.path}")"
+          fi
+          if [ -r "${config.age.secrets.tandoor-mcp-token.path}" ]; then
+            export TANDOOR_MCP_TOKEN="$(< "${config.age.secrets.tandoor-mcp-token.path}")"
           fi
         '';
         # Drop the HA marker (AGENTS.md) onto the /mnt/haos CIFS share so working

@@ -12,10 +12,31 @@
   # name is not ours to pick: XDG_DATA_HOME=%S makes it /var/lib/SillyBunny.
   stateDir = "SillyBunny";
   stateRoot = "/var/lib/${stateDir}";
-  # State of the nixpkgs SillyTavern service this module replaced. Left in
-  # place untouched as the rollback copy; see the import unit below.
-  legacyRoot = "/var/lib/SillyTavern";
-  importMarker = "${stateRoot}/.imported-from-sillytavern";
+
+  # Every config.yaml key can be overridden by an environment variable:
+  # getConfigValue() checks SILLYTAVERN_<KEY> before the file, where <KEY> is
+  # the dotted path upper-cased with dots turned into underscores
+  # (keyToEnv() in src/util.js; the prefix survived the fork). Nested attrs
+  # therefore flatten into one variable per leaf. The only keys the server
+  # reads as a whole value are lists (whitelist, cors.methods, ...), and for
+  # those it JSON-parses the variable, so lists are JSON-encoded. Booleans go
+  # through its toBoolean(), which takes "true"/"false".
+  envValue = value:
+    if builtins.isBool value
+    then lib.boolToString value
+    else if builtins.isList value
+    then builtins.toJSON value
+    else toString value;
+  flattenSettings = prefix: settings:
+    lib.concatMapAttrs (
+      key: value: let
+        name = "${prefix}_${lib.toUpper key}";
+      in
+        if builtins.isAttrs value
+        then flattenSettings name value
+        else {${name} = envValue value;}
+    )
+    settings;
 in {
   options.sillybunny = {
     enable = mkOption {
@@ -40,9 +61,33 @@ in {
       defaultText = lib.literalExpression "pkgs.callPackage ./package.nix {}";
       description = "SillyBunny package to run. Not in nixpkgs; built by ./package.nix.";
     };
+
+    settings = mkOption {
+      inherit (pkgs.formats.json {}) type;
+      default = {};
+      example = lib.literalExpression ''
+        {
+          performance.lazyLoadCharacters = true;
+          thumbnails.format = "webp";
+        }
+      '';
+      description = ''
+        Overrides for config.yaml, using its own key names and nesting (see
+        default/config.yaml in the package). Applied as SILLYTAVERN_*
+        environment variables, which the server reads ahead of the file.
+
+        These end up in the unit file in the world-readable store, so no
+        secrets (basicAuthUser.password and the like) belong here.
+      '';
+    };
   };
 
   config = mkIf cfg.enable {
+    # Extensions are cloned from GitHub and, with this on, git-pulled on every
+    # service start: unpinned third-party code arriving unattended. Update
+    # them deliberately from the extension manager instead.
+    sillybunny.settings.extensions.autoUpdate = lib.mkDefault false;
+
     # SillyBunny is a SillyTavern fork and nixpkgs has no package or module for
     # it, so both the derivation (./package.nix) and the unit below are ours --
     # this is the nixpkgs services.sillytavern module rewritten around the
@@ -66,12 +111,14 @@ in {
       # third-party directory bind-mounted below.
       path = [pkgs.gitMinimal];
 
-      environment = {
-        # envPaths() resolves the data root from XDG_DATA_HOME; %S is the
-        # StateDirectory root, so this lands on /var/lib/SillyBunny.
-        XDG_DATA_HOME = "%S";
-        NODE_NO_WARNINGS = "1";
-      };
+      environment =
+        {
+          # envPaths() resolves the data root from XDG_DATA_HOME; %S is the
+          # StateDirectory root, so this lands on /var/lib/SillyBunny.
+          XDG_DATA_HOME = "%S";
+          NODE_NO_WARNINGS = "1";
+        }
+        // flattenSettings "SILLYTAVERN" cfg.settings;
 
       serviceConfig = {
         Type = "simple";
@@ -91,6 +138,9 @@ in {
         User = "sillybunny";
         Group = "sillybunny";
         Restart = "always";
+        # The 100 ms default would spend StartLimitBurst (5 in 10 s) in under a
+        # second of a crash loop and leave the unit failed for good.
+        RestartSec = 5;
         StateDirectory = stateDir;
         # Extensions are installed at runtime into a directory inside the
         # (read-only) store path, so writable state is mounted over it.
@@ -127,6 +177,9 @@ in {
         RemoveIPC = true;
         ProcSubset = "pid";
         DevicePolicy = "closed";
+        # Only root and the service user exist inside the unit; every other
+        # UID reads as nobody, so nothing it runs can address other users.
+        PrivateUsers = true;
         SystemCallArchitectures = "native";
         SystemCallFilter = ["@system-service" "~@privileged"];
         # Node probes at least one @privileged call during startup; the
@@ -138,70 +191,8 @@ in {
       };
     };
 
-    # One-shot carry-over of the SillyTavern state this module replaced.
-    # SillyBunny keeps its parent's data layout, so the old data root drops
-    # straight in. It is copied rather than moved: /var/lib/SillyTavern stays
-    # behind untouched, both as the rollback copy and because SillyBunny will
-    # write format migrations into its copy that SillyTavern cannot read back.
-    #
-    # Runs as root because the two state roots are 0700 under different system
-    # users. Guarded by a marker file, so a later `rm -rf` of a chat in
-    # SillyBunny is not undone on the next boot.
-    systemd.services.sillybunny-import-sillytavern = {
-      description = "Import SillyTavern state into SillyBunny's data root";
-      requiredBy = ["sillybunny.service"];
-      before = ["sillybunny.service"];
-
-      unitConfig.ConditionPathExists = [
-        legacyRoot
-        "!${importMarker}"
-      ];
-
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-      };
-
-      script = ''
-        set -euo pipefail
-
-        # Copy the contents of $1 into $2 and hand it to the service user, but
-        # only while $2 is still empty -- anything already there is live
-        # SillyBunny state and wins. chown is -h so a symlink is never
-        # followed: config.yaml points into the store, and chowning that
-        # fails.
-        copy_if_empty() {
-          local src="$1" dst="$2"
-
-          [ -d "$src" ] || return 0
-          mkdir -p "$dst"
-
-          if [ -n "$(ls -A "$dst")" ]; then
-            echo "$dst already has contents; leaving it alone"
-            return 0
-          fi
-
-          echo "Importing $src -> $dst"
-          cp -a "$src/." "$dst/"
-          chown -Rh sillybunny:sillybunny "$dst"
-        }
-
-        mkdir -p ${stateRoot}
-
-        # config.yaml is deliberately not carried over: on the old side it is
-        # a symlink into the SillyTavern store path, and the tmpfiles rule
-        # below already points the new one at SillyBunny's own defaults.
-        copy_if_empty ${legacyRoot}/data ${stateRoot}/data
-        copy_if_empty ${legacyRoot}/extensions ${stateRoot}/extensions
-
-        touch ${importMarker}
-      '';
-    };
-
-    # config.yaml is an "L+" symlink into the store, i.e. read-only. Anything
-    # not covered by the CLI flags above (basicAuthMode, request proxy, ...)
-    # has to be set by generating a yaml and pointing this rule at it --
-    # editing the live file will fail.
+    # config.yaml is an "L+" symlink into the store, i.e. read-only, and is
+    # never edited: overrides go through `settings` above instead.
     #
     # Pointing it at the package's own default/config.yaml keeps config in
     # lockstep with the installed version and, because nothing is then

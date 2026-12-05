@@ -15,7 +15,7 @@
   buildFHSEnv,
   makeDesktopItem,
 }: let
-  version = "1.6.0-beta.8.2";
+  version = "1.6.0-beta.12";
 
   # Provided by the FHS env. The wrapper scripts put the release's bundled
   # Ubuntu 24.04 libs/ first on LD_LIBRARY_PATH, and those shadow what the
@@ -77,7 +77,7 @@
 
     src = fetchurl {
       url = "https://github.com/trygentic/damnationx/releases/download/v${version}/damnationx-game-and-launcher-${version}-linux-x64.tar.gz";
-      hash = "sha256-owMNO/7wGwgjUine36cn8sggSfNID9w9yM/oyMSVsLE=";
+      hash = "sha256-eOzqHpVFEIQHcUXqv5UseZumEEPx33rrFg4YI/k1iB0=";
     };
 
     # Leave the binaries exactly as shipped.

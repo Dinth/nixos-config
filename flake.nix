@@ -59,6 +59,16 @@
       url = "git+https://github.com/benbaker76/OpenSWOS?submodules=1&shallow=1";
       flake = false;
     };
+    # Community fork of Fallout 2 CE; only a rolling build, so main.
+    fallout2-ce = {
+      url = "github:fallout2-ce/fallout2-ce";
+      flake = false;
+    };
+    # zsogg's Arcanum CE fork; main carries each release's tarball.
+    arcanum-ce = {
+      url = "github:zsogg/arcanum-ce.combat";
+      flake = false;
+    };
     # Read-only OpenSWOS career scouting report (own repo).
     swos-scout = {
       url = "github:Dinth/swos-scout";
@@ -149,6 +159,8 @@
     lnxlink,
     opentyrian2000-engaged,
     openswos,
+    fallout2-ce,
+    arcanum-ce,
     swos-scout,
     wazuh-agent,
     nix-darwin,
@@ -165,9 +177,29 @@
     };
     # Non-flake game sources (see the inputs). vcmiMods maps VCMI mod id ->
     # source tree, collected from every vcmi-mod-* input.
-    gamesOverlay = final: _: {
+    gamesOverlay = final: prev: {
+      openmw = final.callPackage ./modules/system/gaming/engines/openmw/package.nix {inherit (prev) openmw;};
       opentyrian2000-engaged = final.callPackage ./modules/system/gaming/engines/opentyrian/package.nix {src = opentyrian2000-engaged;};
       openswos = final.callPackage ./modules/system/gaming/engines/openswos/package.nix {src = openswos;};
+      # Ahead of nixpkgs until it catches up (drop each once it has).
+      openttd-jgrpp = prev.openttd-jgrpp.overrideAttrs (_: rec {
+        version = "0.73.5";
+        src = final.fetchFromGitHub {
+          owner = "JGRennison";
+          repo = "OpenTTD-patches";
+          rev = "jgrpp-${version}";
+          hash = "sha256-V5o2hkk2QNXy6GcmV6nuVuBQQfHdRLZhrW35VEasuF8=";
+        };
+      });
+      vcmi = prev.vcmi.overrideAttrs (old: {
+        version = "1.7.5";
+        src = old.src.override {
+          tag = "1.7.5";
+          hash = "sha256-7ovRB73FkZHfZOHuxEJukQT+FdlH02tk+UvcRrh3UXM=";
+        };
+      });
+      fallout2-ce = final.callPackage ./modules/system/gaming/engines/rpg/fallout2-ce.nix {src = fallout2-ce;};
+      arcanum-ce = final.callPackage ./modules/system/gaming/engines/rpg/arcanum-ce.nix {src = arcanum-ce;};
       swos-scout = swos-scout.packages.${final.stdenv.hostPlatform.system}.default;
       vcmiMods =
         nixpkgs.lib.mapAttrs' (name: src: nixpkgs.lib.nameValuePair (nixpkgs.lib.removePrefix "vcmi-mod-" name) src)

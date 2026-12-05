@@ -86,7 +86,7 @@ in {
       # The HD Edition comes from Steam, not the NAS. vcmi-config runs after
       # it so that a freshly built hd-edition mod is enabled without waiting
       # for a rebuild.
-      gaming.engines.extraImportCommands = ''
+      gaming.engines.postImportCommands = ''
         ${lib.getExe hdEdition}
         ${applyVcmiConfig}
       '';

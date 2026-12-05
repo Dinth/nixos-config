@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  home-manager,
   ...
 }: let
   inherit (lib) mkIf mkOption;
@@ -27,6 +28,34 @@ in {
           Orca is signed in as or the presets won't load.
         '';
       };
+      printers = mkOption {
+        type = lib.types.attrsOf (lib.types.submodule {
+          options = {
+            name = mkOption {
+              type = lib.types.str;
+              description = "Display name shown in Orca's Device tab.";
+            };
+            ip = mkOption {
+              type = lib.types.str;
+              description = "LAN IP the slicer connects to (MQTT 8883, FTPS 990, camera 6000).";
+            };
+          };
+        });
+        default = {
+          "01P00C490900367" = {
+            name = "BambuLab-P1S";
+            ip = "10.25.0.40"; # IoT VLAN; was 10.10.25.40 before the renumber
+          };
+        };
+        description = ''
+          Bambu printers keyed by serial number. SSDP discovery (UDP 2021) is
+          broadcast and does not cross pfSense from the workstation VLAN, so
+          Orca never learns a changed IP on its own and fails with
+          "Connect ... failed! code=-1". Activation pins local_machines.<sn>
+          in OrcaSlicer.conf to these values. The access code is left as Orca
+          stored it.
+        '';
+      };
     };
   };
   config = mkIf cfg.enable {
@@ -41,6 +70,27 @@ in {
       home.packages = with pkgs; [
         orca-slicer # Slicer for 3d projects
       ];
+      # OrcaSlicer.conf is mutable app state (Orca rewrites it on exit), so it
+      # can't be an xdg.configFile; patch just the printer entries in place.
+      home.activation.orcaslicerPrinters = home-manager.lib.hm.dag.entryAfter ["writeBoundary"] ''
+        conf="$HOME/.config/OrcaSlicer/OrcaSlicer.conf"
+        if [ -f "$conf" ]; then
+          if ${lib.getExe' pkgs.procps "pgrep"} -u "$USER" -f '/bin/orca-slicer' >/dev/null; then
+            echo "orcaslicer: Orca is running; printer IPs not updated (it would overwrite them on exit)" >&2
+          else
+            tmp="$(mktemp "$conf.XXXXXX")"
+            if ${lib.getExe pkgs.jq} --argjson p ${lib.escapeShellArg (builtins.toJSON cfg.printers)} '
+                reduce ($p | to_entries[]) as $e (.;
+                  .local_machines[$e.key] += {dev_ip: $e.value.ip, dev_name: $e.value.name})
+              ' "$conf" >"$tmp"; then
+              if cmp -s "$tmp" "$conf"; then rm -f "$tmp"; else run mv "$tmp" "$conf"; fi
+            else
+              rm -f "$tmp"
+              echo "orcaslicer: could not parse $conf; printer IPs not updated" >&2
+            fi
+          fi
+        fi
+      '';
       xdg.configFile."OrcaSlicer/user/${cfg.userId}/filament" = {
         source = ./filament-profiles;
         recursive = true;

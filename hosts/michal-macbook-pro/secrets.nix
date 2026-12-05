@@ -29,6 +29,7 @@ in {
       "id-ed25519-sk-rk-3"
       "ha-mcp-url"
       "firefly-mcp-token"
+      "tandoor-mcp-token"
       "nextcloud-mcp-auth"
     ]
     userSecret;

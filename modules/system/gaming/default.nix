@@ -7,6 +7,43 @@
 }: let
   inherit (lib) mkIf mkMerge mkOption;
   cfg = config.gaming;
+
+  # wineWow64Packages.stagingFull with wine-prefix-sync.sh in front of `wine`
+  # and every program linked to it: updates a prefix once per Wine build,
+  # which Wine itself never does on Nix (store mtimes are all 1). Full, not
+  # plain staging: only it has GStreamer, and Wine's Media Foundation video
+  # decoders (H.264 etc., used by Unity's VideoPlayer) live in winegstreamer;
+  # plain staging's FFmpeg winedmo only demuxes.
+  wineSynced = let
+    base = pkgs.wineWow64Packages.stagingFull;
+    sync = pkgs.writeShellApplication {
+      name = "wine-prefix-sync";
+      text =
+        builtins.replaceStrings
+        ["@wine@" "@wineName@" "@find@" "@chmod@" "@mkdir@" "@flock@"]
+        [
+          "${base}"
+          base.name
+          (lib.getExe' pkgs.findutils "find")
+          (lib.getExe' pkgs.coreutils "chmod")
+          (lib.getExe' pkgs.coreutils "mkdir")
+          (lib.getExe' pkgs.util-linux "flock")
+        ]
+        (builtins.readFile ./wine-prefix-sync.sh);
+    };
+  in
+    pkgs.symlinkJoin {
+      name = "${base.name}-prefix-sync";
+      paths = [base];
+      postBuild = ''
+        for f in ${base}/bin/*; do
+          name=$(basename "$f")
+          if [ "$name" = wine ] || [ "$(readlink "$f")" = wine ]; then
+            ln -sfn ${lib.getExe sync} "$out/bin/$name"
+          fi
+        done
+      '';
+    };
 in {
   # The native game engines and the GOG data import that feeds them live in
   # ./engines, one module per engine, behind `gaming.engines.enable`.
@@ -71,7 +108,7 @@ in {
         (lutris.override {
           extraPkgs = pkgs:
             with pkgs; [
-              wineWow64Packages.staging
+              wineSynced
               winetricks
               dxvk
               vkd3d
@@ -95,7 +132,7 @@ in {
         protonplus
         winetricks
         umu-launcher
-        wineWow64Packages.staging
+        wineSynced
       ];
     }))
   ];

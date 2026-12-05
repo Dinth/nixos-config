@@ -7,6 +7,7 @@ set -euo pipefail
 #
 #   "diablo": {
 #     "folder": "Diablo + Hellfire/windows",  directory under GOG_DIR
+#     "depth": 1,                             levels below it to search
 #     "installer": "setup_diablo*.exe",       glob; the newest match is used
 #     "include": ["DIABDAT.MPQ", ...],        paths to take from the installer
 #     "dest": "diasurgical/devilution",       directory under XDG_DATA_HOME
@@ -44,14 +45,15 @@ field() {
 }
 
 # Print the newest installer matching glob $2 in library subdirectory $1
-# (nothing if there is none). Globbing keeps this working when GOG bumps the
-# build number in the file name.
+# (nothing if there is none), looking $3 levels deep (default 1). Globbing
+# keeps this working when GOG bumps the build number in the file name.
 find_installer() {
+  local depth="${3:-1}"
   if [ -n "$GOG_REMOTE" ]; then
-    "${gog_ssh[@]}" "$GOG_REMOTE" "find $(printf %q "$GOG_DIR/$1") -maxdepth 1 -type f -name $(printf %q "$2")" 2>/dev/null |
+    "${gog_ssh[@]}" "$GOG_REMOTE" "find $(printf %q "$GOG_DIR/$1") -maxdepth $depth -type f -name $(printf %q "$2")" 2>/dev/null |
       sort -V | tail -n1 || true
   else
-    find "$GOG_DIR/$1" -maxdepth 1 -type f -name "$2" 2>/dev/null | sort -V | tail -n1
+    find "$GOG_DIR/$1" -maxdepth "$depth" -type f -name "$2" 2>/dev/null | sort -V | tail -n1
   fi
 }
 
@@ -113,7 +115,7 @@ import_game() {
   local folder dest installer
   folder="$(field "$name" .folder)"
   dest="$DATA_HOME/$(field "$name" .dest)"
-  installer="$(find_installer "$folder" "$(field "$name" .installer)")"
+  installer="$(find_installer "$folder" "$(field "$name" .installer)" "$(field "$name" '.depth // 1')")"
   if [ -z "$installer" ]; then
     echo "$name: no installer under $GOG_DIR/$folder, skipping"
     return 0

@@ -7,8 +7,13 @@
 # Adding an engine: a new module here, listed in `imports` below, that
 # installs the package and, if the engine needs the original game's files,
 # declares them in `gaming.engines.gogImports.<name>` (see ./diablo for one).
-# Data that needs more than unpacking keeps its own script: ./vcmi/hd-edition.sh
-# runs through `extraImportCommands`, ./openswos has its own service.
+# Data that needs more than unpacking keeps its own script: ./vcmi and
+# ./openmw add steps through `postImportCommands`, ./openswos and ./rpg have
+# their own services.
+#
+# The lighter engines default to on wherever `gaming.engines.enable` is (the
+# tablet included); ./openmw, ./daggerfall and ./rpg default to
+# `gaming.enable`, so only full gaming hosts get them.
 {
   config,
   lib,
@@ -27,6 +32,15 @@
         type = lib.types.str;
         example = "Diablo + Hellfire/windows";
         description = "Directory holding the installer, relative to `gogLibrary`.";
+      };
+      depth = mkOption {
+        type = lib.types.ints.positive;
+        default = 1;
+        description = ''
+          How many levels below `folder` to look for the installer. More than
+          1 is for a game whose library folder name is not known in advance:
+          `folder = "."` with `depth = 3` finds `<title>/windows/<installer>`.
+        '';
       };
       installer = mkOption {
         type = lib.types.str;
@@ -96,20 +110,24 @@
     export GOG_SSH="/usr/bin/ssh -i ${config.age.secrets.id-ed25519.path} -o IdentitiesOnly=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
   '';
 
-  # What the login job and the `gog-game-data` command run: the engines' own
-  # import steps first (they do not need the NAS), then the GOG imports.
+  # What the login job and the `gog-game-data` command run: the GOG imports,
+  # then the engines' own steps. gog-import also succeeds when the NAS is
+  # away, so those steps still run then.
   gogGameData = pkgs.writeShellScriptBin "gog-game-data" ''
     set -euo pipefail
     ${importEnv}
-    ${cfg.extraImportCommands}
-    exec ${lib.getExe gogImport}
+    ${lib.getExe gogImport}
+    ${cfg.postImportCommands}
   '';
 in {
   imports = [
+    ./daggerfall
     ./diablo
+    ./openmw
     ./openswos
     ./opentyrian
     ./openttd.nix
+    ./rpg
     ./vcmi
   ];
 
@@ -122,7 +140,9 @@ in {
         Game engines (OpenTTD, VCMI, DamnationX/DevilutionX, OpenTyrian, OpenSWOS) and
         the GOG data import that feeds them. Separate from `gaming.enable` so light
         hosts (the tablet) get these without Wine/Lutris/scx/gamemode. Each
-        engine also has its own `gaming.engines.<name>.enable`, on by default.
+        engine also has its own `gaming.engines.<name>.enable`: on by default
+        for those, and following `gaming.enable` for the heavier ones (OpenMW,
+        Daggerfall Unity, the Fallout/Arcanum/Gothic engines).
       '';
     };
     gogLibrary = mkOption {
@@ -151,13 +171,14 @@ in {
         engine module declares its own.
       '';
     };
-    extraImportCommands = mkOption {
+    postImportCommands = mkOption {
       type = lib.types.lines;
       default = "";
       internal = true;
       description = ''
-        Shell commands `gog-game-data` runs before the GOG imports. For engine
-        modules whose game data comes from somewhere other than the NAS.
+        Shell commands `gog-game-data` runs after the GOG imports, also when
+        the NAS was away. For engine modules that set a game up once its data
+        is there, or bring data in from somewhere other than the NAS.
       '';
     };
   };
@@ -191,7 +212,7 @@ in {
       # retries on the next login. No RemainAfterExit: `systemctl --user start
       # gog-game-data` re-runs it after dropping a new installer on the NAS.
       home-manager.users.${primaryUsername}.systemd.user.services.gog-game-data = {
-        Unit.Description = "Import GOG/Steam game data for DamnationX and VCMI";
+        Unit.Description = "Import GOG/Steam game data for DamnationX, VCMI and OpenMW";
         Service = {
           Type = "oneshot";
           ExecStart = lib.getExe gogGameData;

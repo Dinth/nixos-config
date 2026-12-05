@@ -29,11 +29,17 @@
     # HAOS /config share (CIFS //10.10.1.11/config). Pre-approve the
     # project-scoped homeassistant MCP server so it loads without a trust
     # prompt. The `.mcp.json` itself is dropped here by claudeCodeHaosMarkers.
+    # disabledMcpjsonServers is pinned empty because disabled beats enabled:
+    # a `/mcp` toggle once wrote "homeassistant" there and Claude Code then
+    # skipped the server silently (no prompt, no failure). jq's `*` replaces
+    # arrays, so every rebuild resets it.
     "/mnt/haos" = {
       enabledMcpjsonServers = ["homeassistant"];
+      disabledMcpjsonServers = [];
     };
     "/mnt/haos/esphome" = {
       enabledMcpjsonServers = ["homeassistant"];
+      disabledMcpjsonServers = [];
     };
     # Finance / health workspaces — see projectMcpServers below.
     "${userHome}/Documents/finance" = {
@@ -41,6 +47,9 @@
     };
     "${userHome}/Documents/health" = {
       enabledMcpjsonServers = ["healthlog"];
+    };
+    "${userHome}/Documents/food" = {
+      enabledMcpjsonServers = ["tandoor" "grocy"];
     };
   };
 
@@ -103,8 +112,16 @@
     };
   };
 
+  # Prints the Tandoor MCP bearer header as JSON for Claude Code's
+  # headersHelper (see projectMcpServers.food.tandoor).
+  tandoorMcpHeaders = pkgs.writeShellScript "tandoor-mcp-headers" ''
+    set -euo pipefail
+    ${lib.getExe pkgs.jq} -cn --rawfile t ${config.age.secrets.tandoor-mcp-token.path or "/run/agenix/tandoor-mcp-token"} \
+      '{Authorization: ("Bearer " + ($t | rtrimstr("\n")))}'
+  '';
+
   # Project-scope MCP servers, written as .mcp.json into ~/Documents/<project>
-  # so finance and health data only load inside their own workspace rather
+  # so finance, health and food data only load inside their own workspace rather
   # than every session. The project instructions are the AGENTS.md shared with
   # opencode (modules/apps/opencode/projects), imported by a one-line CLAUDE.md.
   projectMcpServers = {
@@ -145,6 +162,26 @@
       healthlog = {
         type = "http";
         url = "https://health.wickhay.uk/mcp";
+      };
+    };
+    food = {
+      # Tandoor recipes MCP (Cliftonz/tandoor-recipe-mcp, komodo_library
+      # tandoor stack) — recipes, meal plans, shopping lists, cook log. Stateless
+      # HTTP behind Traefik's mcptandoor entrypoint (mcp-allowlist) plus its
+      # own bearer from the ragenix `tandoor-mcp-token` secret. Read by a
+      # headersHelper rather than ''${ENV} expansion, so it doesn't depend on the
+      # launching shell having sourced .zshrc after the secret appeared (an
+      # empty var yields "Bearer " and a 401 with OAuth fallback disabled).
+      tandoor = {
+        type = "http";
+        url = "http://10.10.1.13:5139/mcp";
+        headersHelper = toString tandoorMcpHeaders;
+      };
+      # Grocy MCP (mcp-grocy-api, grocy stack) — stock, shopping list, chores,
+      # Grocy recipes/meal plan. No client auth; mcp-allowlist only.
+      grocy = {
+        type = "http";
+        url = "http://10.10.1.13:5135/mcp";
       };
     };
   };
@@ -605,6 +642,9 @@ in {
         if [ -r "${config.age.secrets.firefly-mcp-token.path}" ]; then
           export FIREFLY_MCP_TOKEN="$(< "${config.age.secrets.firefly-mcp-token.path}")"
         fi
+        if [ -r "${config.age.secrets.tandoor-mcp-token.path}" ]; then
+          export TANDOOR_MCP_TOKEN="$(< "${config.age.secrets.tandoor-mcp-token.path}")"
+        fi
       '';
       # Register the claude-cli:// URL scheme handler declaratively. Claude Code
       # adds this to mimeapps.list at runtime, but once home-manager owns the
@@ -628,12 +668,14 @@ in {
         source = ./skills;
         recursive = true;
       };
-      # Finance / health workspaces (see projectMcpServers above). PERSONAL.md
+      # Finance / health / food workspaces (see projectMcpServers above). PERSONAL.md
       # is the ragenix-decrypted private context (modules/apps/opencode).
       home.file."Documents/finance/.mcp.json".text = builtins.toJSON {mcpServers = projectMcpServers.finance;};
       home.file."Documents/finance/CLAUDE.md".text = "@AGENTS.md\n@PERSONAL.md\n";
       home.file."Documents/health/.mcp.json".text = builtins.toJSON {mcpServers = projectMcpServers.health;};
       home.file."Documents/health/CLAUDE.md".text = "@AGENTS.md\n@PERSONAL.md\n";
+      home.file."Documents/food/.mcp.json".text = builtins.toJSON {mcpServers = projectMcpServers.food;};
+      home.file."Documents/food/CLAUDE.md".text = "@AGENTS.md\n@PERSONAL.md\n";
       # Install settings.json as a real mutable file instead of a Nix store
       # symlink. Claude Code does a write-test on settings.json at startup;
       # a read-only symlink causes the entire permission system to fall back
