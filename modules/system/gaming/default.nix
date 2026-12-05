@@ -57,8 +57,7 @@ in {
 
   config = mkMerge [
     # macOS: nixpkgs builds neither launcher for Darwin, so they come from
-    # Homebrew casks. nix-darwin only acts on homebrew.* once homebrew.enable
-    # is set, so these lie dormant until then.
+    # Homebrew casks (homebrew.enable is set in modules/system/darwin.nix).
     (lib.optionalAttrs isDarwin (mkIf cfg.enable {
       homebrew.casks = ["steam" "heroic"];
     }))

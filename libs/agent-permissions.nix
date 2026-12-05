@@ -438,6 +438,83 @@ in {
         "secrets/**"
       ];
     };
+
+    agentReadableSecrets = mkOption {
+      type = types.listOf types.str;
+      readOnly = true;
+      description = ''
+        ragenix secrets that exist for the agents to read: each is decrypted
+        to a path inside a workspace (a symlink into the secrets directory),
+        so denying the whole directory would deny these too. Everything else
+        in config.age.secrets is denied by name through secretPaths.
+      '';
+      default = [
+        # modules/apps/opencode: ~/.config/opencode/knowledge/mosyle.md
+        "mosyle-knowledge"
+        # ~/Documents/<workspace>/PERSONAL.md
+        "finance-personal"
+        "health-personal"
+        "food-personal"
+      ];
+    };
+
+    secretPaths = mkOption {
+      type = types.listOf types.str;
+      readOnly = true;
+      description = ''
+        Absolute path globs of secret material outside any project, which
+        denyReadGlobs (project-relative) cannot reach: every ragenix secret
+        as decrypted on this host, bar agentReadableSecrets, and the user's
+        SSH private keys. Denied to the agents' file-reading tools:
+          - claude-code: `Read(/<glob>)` in `deny`; a leading `//` is its
+            spelling of the filesystem root.
+          - opencode:    `read` map `<glob>` = "deny".
+        Listed per secret rather than as one directory glob so the readable
+        ones stay readable (a deny cannot be carved back open), and derived
+        from config.age.secrets so a new secret is covered without a change
+        here. Both the /run/agenix/<name> symlink and the generation
+        directory it resolves into are named, whichever the agent matches on.
+      '';
+      default = let
+        secretsDir = config.age.secretsDir or "/run/agenix";
+        mountPoint = config.age.secretsMountPoint or "/run/agenix.d";
+        denied = lib.filter (name: !(lib.elem name cfg.agentReadableSecrets)) (lib.attrNames (config.age.secrets or {}));
+      in
+        lib.concatMap (name: [
+          "${secretsDir}/${name}"
+          "${mountPoint}/*/${name}"
+        ])
+        denied
+        ++ ["${config.users.users.${config.primaryUser.name}.home}/.ssh/id_*"];
+    };
+
+    secretBashNeedles = mkOption {
+      type = types.listOf types.str;
+      readOnly = true;
+      description = ''
+        Substrings that mark a Bash command as reaching for secretPaths. The
+        denies above only bind the file-reading tools; `cat`, `head`,
+        `strings`, `xxd` and the rest of readOnlyBash would otherwise print a
+        decrypted secret into the transcript unprompted. A command containing
+        one of these prompts instead:
+          - claude-code: `Bash(*<needle>*)` in `ask`.
+          - opencode:    `"<readOnlyBash entry>*<needle>*" = "ask"` for every
+            entry, so each key sorts after the allow it narrows.
+        Ask rather than deny, so searching the repo for the string
+        "/run/agenix" is still possible at the cost of one approval. This
+        stops the helpful `cat`; it is not a sandbox, and a path assembled
+        from variables or globs still gets through.
+      '';
+      default = let
+        secretsDir = config.age.secretsDir or "/run/agenix";
+        mountPoint = config.age.secretsMountPoint or "/run/agenix.d";
+      in
+        # /run/agenix.d already contains "/run/agenix"; only a host that moves
+        # the mount point elsewhere needs it as a needle of its own.
+        [secretsDir]
+        ++ lib.optional (!lib.hasPrefix secretsDir mountPoint) mountPoint
+        ++ [".ssh/id_"];
+    };
   };
 
   # Every askBashPatterns entry must narrow a readOnlyBash entry as

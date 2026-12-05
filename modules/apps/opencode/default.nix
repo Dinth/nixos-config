@@ -236,7 +236,10 @@ in {
         home.file.".config/opencode/knowledge/hosts.md".source = ./knowledge/hosts.md;
         home.file.".config/opencode/knowledge/docker.md".source = ./knowledge/docker.md;
         home.file.".config/opencode/knowledge/homeassistant.md".source = ./knowledge/homeassistant.md;
-        home.file.".config/opencode/knowledge/nixos.md".source = ./knowledge/nixos.md;
+        # {{repoPath}} in the file is this host's checkout of the flake.
+        home.file.".config/opencode/knowledge/nixos.md".text =
+          builtins.replaceStrings ["{{repoPath}}"] [config.primaryUser.repoPath]
+          (builtins.readFile ./knowledge/nixos.md);
         # Finance / health / food workspaces (see projectMcpServers above).
         home.file."Documents/finance/AGENTS.md".source = ./projects/finance/AGENTS.md;
         home.file."Documents/finance/opencode.json".text = projectConfig projectMcpServers.finance;
@@ -344,7 +347,7 @@ in {
               "vendor/**" # PHP/composer dependencies
               ".home-assistant/**" # HA runtime data (if editing in place)
             ];
-            agent = import ./agents.nix;
+            agent = import ./agents.nix {inherit (config.primaryUser) repoPath;};
             plugin = [
               # "opencode-gemini-auth@latest"
               "opencode-google-antigravity-auth@latest"
@@ -423,7 +426,17 @@ in {
                       value = "deny";
                     }
                   ])
-                  config.agentPermissions.denyReadGlobs);
+                  config.agentPermissions.denyReadGlobs)
+                # Absolute paths (decrypted ragenix secrets, SSH private keys),
+                # used as they are. `/` sorts after `*`, so these also land
+                # after the catch-all.
+                // lib.genAttrs config.agentPermissions.secretPaths (_: "deny");
+              # A read-only command that names a secret path prompts. Built as
+              # `<readOnlyBash entry>*<needle>*` for the same reason as
+              # askBashPatterns: that key sorts after the `<entry>*` allow, and
+              # the last match wins.
+              secretBashPatterns = lib.concatMap (cmd: map (needle: "${cmd}*${needle}*") config.agentPermissions.secretBashNeedles) config.agentPermissions.readOnlyBash;
+              secretBash = bashPatterns "ask" secretBashPatterns;
             in
               {
                 # "*" = "ask" is the catch-all. opencode *allows* any bash command
@@ -437,7 +450,8 @@ in {
                   {"*" = "ask";}
                   // bashFromList "ask" config.agentPermissions.askBash
                   // bashFromList "allow" config.agentPermissions.readOnlyBash
-                  // bashPatterns "ask" config.agentPermissions.askBashPatterns;
+                  // bashPatterns "ask" config.agentPermissions.askBashPatterns
+                  // secretBash;
                 edit = "ask";
                 read = denyRead;
                 context_info = "allow";

@@ -18,8 +18,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      # Pinned to a release commit rather than @main, so a push upstream
+      # cannot change what this job runs. Bump the hash and the tag together.
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@main
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
       # The flake's own checks, so CI and `nix flake check` can't drift apart
       # again (CI used to run deadnix without --no-lambda-pattern-names and
       # failed on every unused module argument). Pinned to the locked nixpkgs,

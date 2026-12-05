@@ -61,7 +61,7 @@
     + ''
       deny @{HOME}/.local/share/kwalletd/** rwx,
       deny @{HOME}/.local/share/keyrings/** rwx,
-      deny @{HOME}/Documents/nixos-config/secrets/** rwx,
+      deny ${config.primaryUser.repoPath}/secrets/** rwx,
     ''
     + secretRules
     + ''
@@ -275,8 +275,8 @@ in {
         # rather than a tripwire. The repo watch is a no-op on hosts where it
         # isn't checked out (e.g. r230); the rule loader tolerates a failing
         # watch per its `|| true` workaround below.
-        "-a always,exit -F arch=b64 -S openat,openat2 -F dir=${config.users.users.${primaryUsername}.home}/Documents/nixos-config/ -F perm=wa -F key=nixos-config"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F dir=${config.users.users.${primaryUsername}.home}/Documents/nixos-config/ -F perm=wa -F key=nixos-config"
+        "-a always,exit -F arch=b64 -S openat,openat2 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config"
+        "-a always,exit -F arch=b32 -S openat,openat2 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config"
 
         # Identity files monitoring
         "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/passwd -F perm=wa -F key=identity"

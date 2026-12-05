@@ -1,12 +1,25 @@
 # Agent definitions for opencode.
-# Imported by opencode.nix as: agent = import ./agents.nix;
-{
+# Imported by default.nix as: agent = import ./agents.nix {inherit repoPath;};
+# repoPath is this host's checkout of the flake (primaryUser.repoPath).
+{repoPath}: let
+  # Every model id the agents use, in one place so a bump is one edit rather
+  # than fifteen. opencode spells them <provider>/<model>; `opencode models`
+  # lists what the configured providers offer right now. The free Zen ids are
+  # promotions that come and go (see FREE AGENTS below).
+  models = {
+    strong = "google/gemini-2.5-pro";
+    fast = "google/gemini-2.5-flash";
+    freeAgentic = "opencode/kimi-k2.5-free";
+    freeStructured = "opencode/minimax-m2.5-free";
+    freeDocs = "opencode/glm-4.7-free";
+  };
+in {
   # ─────────────────────────────────────────────────────────────
   # PAID AGENTS
   # ─────────────────────────────────────────────────────────────
   manager = {
     mode = "primary";
-    model = "google/gemini-2.5-pro";
+    model = models.strong;
     # model = "opencode/claude-sonnet-4-5";
     # High-level overview only — enough to delegate correctly,
     # no deep Docker/HA detail needed here.
@@ -50,7 +63,7 @@
   };
   procurement = {
     mode = "subagent";
-    model = "google/gemini-2.5-pro";
+    model = models.strong;
     # No homelab knowledge needed — this agent does external research only
     prompt = ''
       You are a Procurement & Research Specialist.
@@ -85,7 +98,7 @@
   };
   web-extractor = {
     mode = "subagent";
-    model = "google/gemini-2.5-flash";
+    model = models.fast;
     # model = "opencode/gemini-3-flash";
     # No homelab knowledge needed — pure web parsing specialist
     prompt = ''
@@ -131,7 +144,7 @@
   };
   triage-specialist = {
     mode = "subagent";
-    model = "google/gemini-2.5-pro";
+    model = models.strong;
     # model = "opencode/gemini-3-pro";
     # Needs host topology and Docker stack locations; not HA YAML conventions
     knowledge = [
@@ -168,7 +181,7 @@
   };
   docs-specialist = {
     mode = "subagent";
-    model = "opencode/glm-4.7-free";
+    model = models.freeDocs;
     # Needs full picture to document changes accurately
     knowledge = [
       "hosts"
@@ -206,7 +219,7 @@
   };
   nixos-engineer = {
     mode = "subagent";
-    model = "google/gemini-2.5-pro";
+    model = models.strong;
     # model = "opencode/claude-sonnet-4-5";
     # Needs host topology and NixOS config structure; not Docker conventions or HA detail
     knowledge = [
@@ -215,10 +228,10 @@
     ];
     prompt = ''
       You are a NixOS Specialist.
-      - Your goal is to maintain the system closure in /etc/nixos.
+      - Your goal is to maintain the flake in ${repoPath} (there is no /etc/nixos); it configures every host.
       - When a task requires a custom script (Bash/Python/PHP), DELEGATE the script generation to @polyglot-coder.
       - Once @polyglot-coder provides the script, wrap it in a Nix expression (like `pkgs.writeShellScriptBin` or `virtualisation.oci-containers`).
-      - Always run `nix-instantiate --parse` or `nixfmt-rfc-style` on your output.
+      - Always run `nix-instantiate --parse` on your output, then format with `nix fmt -- .` (alejandra, the formatter CI checks against).
       ERROR HANDLING:
        - If a Nix build fails, run `nix-instantiate --show-trace` or `nom build` for detailed errors
       - Check syntax with `nix-instantiate --parse` before committing changes
@@ -263,7 +276,7 @@
   };
   home-assistant-agent = {
     mode = "subagent";
-    model = "google/gemini-2.5-pro";
+    model = models.strong;
     # model = "opencode/claude-sonnet-4-5";
     # Needs HA specifics and host context; not Docker compose conventions
     knowledge = [
@@ -320,7 +333,7 @@
   };
   infra-manager = {
     mode = "subagent";
-    model = "google/gemini-2.5-pro";
+    model = models.strong;
     # model = "opencode/gemini-3-pro";
     # Full picture — this agent manages the entire homelab
     knowledge = [
@@ -370,7 +383,7 @@
   };
   polyglot-coder = {
     mode = "subagent";
-    model = "google/gemini-2.5-pro";
+    model = models.strong;
     # model = "opencode/gpt-5.2-codex";
     # Minimal context — host IPs only in case scripts need to reference
     # the homelab (e.g. a backup script targeting 10.10.1.13)
@@ -418,7 +431,7 @@
   };
   secops = {
     mode = "subagent";
-    model = "google/gemini-2.5-pro";
+    model = models.strong;
     # model = "opencode/claude-opus-4-5";
     # No homelab knowledge — operates against external targets only
     prompt = ''
@@ -486,7 +499,7 @@
     # If a task genuinely needs paid capabilities it will say so explicitly
     # rather than silently degrading.
     mode = "primary";
-    model = "opencode/kimi-k2.5-free";
+    model = models.freeAgentic;
     # kimi-k2.5 has 256k context and strong tool-call reliability —
     # the best available free model for orchestration.
     knowledge = ["hosts"];
@@ -538,7 +551,7 @@
     # executing it — output is ready for review or hand-off to
     # nixos-engineer / infra-manager for deployment.
     mode = "subagent";
-    model = "opencode/kimi-k2.5-free";
+    model = models.freeAgentic;
     # kimi-k2.5-free: 256k context, strong structured output and
     # tool-call JSON reliability — best free option for code tasks.
     knowledge = ["hosts"];
@@ -576,7 +589,7 @@
     # Does NOT run nix-instantiate or nixos-rebuild — output should
     # be validated by the paid nixos-engineer before applying.
     mode = "subagent";
-    model = "opencode/minimax-m2.5-free";
+    model = models.freeStructured;
     # minimax-m2.5-free: built for multi-step agentic tool chains,
     # 80.2% SWE-Bench Verified, strong at structured code generation.
     knowledge = [
@@ -587,11 +600,11 @@
       You are a free-tier NixOS Specialist.
       - Draft Nix modules, expressions, and home-manager configs.
       - Wrap scripts in pkgs.writeShellScriptBin or similar derivations.
-      - Follow RFC-style formatting (nixfmt-rfc-style conventions).
+      - Follow alejandra formatting, which is what the repo's `nix fmt` and CI use.
       - If a script body is needed, delegate to @free-polyglot-coder first,
         then wrap the result in the appropriate Nix expression.
       - IMPORTANT: You do not have access to a Nix evaluator.
-        Always add a comment <!-- validate with: nix-instantiate --parse -->
+        Always add a comment `# validate with: nix-instantiate --parse`
         so the operator knows to check before applying.
       - On attribute errors or package availability questions, note that
         the paid @nixos-engineer can run `nix search` to confirm.
@@ -615,7 +628,7 @@
     # No HA MCP tool — output is YAML for manual review/paste,
     # not applied directly to the HA instance.
     mode = "subagent";
-    model = "opencode/minimax-m2.5-free";
+    model = models.freeStructured;
     # minimax-m2.5-free: strong on structured YAML generation and
     # multi-step reasoning needed for complex HA automations.
     knowledge = [
@@ -660,7 +673,7 @@
     # needed since output is returned to the user for manual save,
     # keeping this agent completely free and tool-call-risk-free.
     mode = "subagent";
-    model = "opencode/glm-4.7-free";
+    model = models.freeDocs;
     knowledge = [
       "hosts"
       "docker"

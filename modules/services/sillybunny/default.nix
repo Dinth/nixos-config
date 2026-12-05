@@ -95,7 +95,7 @@ in {
     #
     # Everything persistent is under /var/lib/SillyBunny (characters, chats,
     # presets, extensions, the webpack cache), and ProtectHome=true keeps the
-    # service out of ~. That directory is the backup target.
+    # service out of ~. Nothing backs that directory up, by choice.
     users.users.sillybunny = {
       description = "SillyBunny service user";
       isSystemUser = true;

@@ -78,10 +78,16 @@ in {
         # Pin generic-family resolution: otherwise `monospace` leaked to Hack (a
         # transitive dep) instead of the Fira Code we install, and emoji/CJK had no
         # fallback in the chain.
+        #
+        # The CJK fallback is the JP cut: Han characters are unified in
+        # Unicode, so the font decides whether 直, 骨 or 海 come out in their
+        # Japanese or Chinese shapes, and Japanese is what gets typed here
+        # (input-method.nix). Text tagged lang=zh still gets the SC/TC cuts,
+        # which noto-fonts-cjk-* ships in the same collection.
         defaultFonts = {
-          sansSerif = mkDefault ["Noto Sans" "Noto Sans CJK SC" "Noto Color Emoji"];
-          serif = mkDefault ["Noto Serif" "Noto Serif CJK SC" "Noto Color Emoji"];
-          monospace = mkDefault ["FiraCode Nerd Font Mono" "Noto Sans Mono CJK SC" "Noto Color Emoji"];
+          sansSerif = mkDefault ["Noto Sans" "Noto Sans CJK JP" "Noto Color Emoji"];
+          serif = mkDefault ["Noto Serif" "Noto Serif CJK JP" "Noto Color Emoji"];
+          monospace = mkDefault ["FiraCode Nerd Font Mono" "Noto Sans Mono CJK JP" "Noto Color Emoji"];
           emoji = mkDefault ["Noto Color Emoji"];
         };
       };

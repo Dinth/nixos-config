@@ -2,7 +2,7 @@
 
 ## Repo location
 The NixOS config is the working directory when `nixos-engineer` is active.
-Physically its located in /home/dinth/Documents/nixos-config.
+Physically it is located in `{{repoPath}}`.
 Always read the relevant existing module before writing or modifying anything.
 
 ## Architecture

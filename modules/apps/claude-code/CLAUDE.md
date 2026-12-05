@@ -63,7 +63,7 @@ Don't reach for the UniFi MCP for those — it returns nothing useful and wastes
 ## NixOS Configuration
 
 ### Repo Location
-The NixOS config lives at `/home/michal/Documents/nixos-config`. Always read the relevant existing module before modifying anything.
+The NixOS config lives at `{{repoPath}}`. Always read the relevant existing module before modifying anything.
 
 ### Architecture
 - **Flakes** — `flake.nix` is the entry point
@@ -217,6 +217,33 @@ console `https://mybusiness.mosyle.com`). There is **no MCP or API** for it.
   normally signed in) — read-only unless asked to change something.
 - macOS hosts in `nixos-config` (nix-darwin + Determinate Nix) depend on
   Mosyle profiles (Login/Background Items, PPPC); change both sides together.
+
+---
+
+## Shell Commands and RTK
+
+A PreToolUse hook (`rtk hook claude`) rewrites supported Bash commands to their
+token-saving `rtk` form before they run: `git status` becomes `rtk git status`,
+`cat f` becomes `rtk read f`.
+
+**Write the `rtk` form yourself.** In auto mode the permission review covers
+the command as you wrote it; when the hook then changes it, the call is rejected
+and has to be sent again, which costs a round trip per command. A command that
+already starts with `rtk` passes through untouched, also inside a
+`cd x && …` chain.
+
+| You want | Write |
+| --- | --- |
+| `git status` / `log` / `diff` / `show` / `add` / `commit` / `fetch` / `push` | `rtk git …` |
+| `ls`, `tree`, `find`, `grep`, `rg`, `wc` | `rtk ls`, `rtk tree`, `rtk find`, `rtk grep`, `rtk rg`, `rtk wc` |
+| `cat f` | `rtk read f` |
+| `head -n N f` / `tail -n N f` | `rtk read f --max-lines N` / `rtk read f --tail-lines N` |
+| `gh …`, `docker …`, `curl …` | `rtk gh …`, `rtk docker …`, `rtk curl …` |
+
+Not rewritten, so write them plainly: `git grep`, `sed`, `python3`, `nix`.
+`rtk rewrite '<command>'` prints what the hook would do with any command, and
+`rtk proxy <command>` runs one unfiltered when the compact output hides
+something you need.
 
 ---
 

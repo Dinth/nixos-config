@@ -518,7 +518,14 @@ in {
               # Enable orientation sensor kded module for screen auto-rotation
               "Module-orientationsensor"."autoload" = true;
             };
+          # Dolphin searches through Baloo (dolphinrc Search.SearchTool below),
+          # so indexing is pinned on here rather than left to the default.
+          "baloofilerc"."Basic Settings"."Indexing-Enabled" = true;
           "baloofilerc"."General" = {
+            # Game installs and their Wine prefixes (XDG_GAME_DIR): large trees
+            # nobody searches by name. An absolute path, so the key needs no
+            # [$e] shell-expansion marker.
+            "exclude folders" = "${config.users.users.${primaryUsername}.home}/Games/";
             "exclude filters" = "*~,*.part,*.o,*.la,*.lo,*.loT,*.moc,moc_*.cpp,qrc_*.cpp,ui_*.h,cmake_install.cmake,CMakeCache.txt,CTestTestfile.cmake,libtool,config.status,confdefs.h,autom4te,conftest,confstat,Makefile.am,*.gcode,.ninja_deps,.ninja_log,build.ninja,*.csproj,*.m4,*.rej,*.gmo,*.pc,*.omf,*.aux,*.tmp,*.po,*.vm*,*.nvram,*.rcore,*.swp,*.swap,lzo,litmain.sh,*.orig,.histfile.*,.xsession-errors*,*.map,*.so,*.a,*.db,*.qrc,*.ini,*.init,*.img,*.vdi,*.vbox*,vbox.log,*.qcow2,*.vmdk,*.vhd,*.vhdx,*.sql,*.sql.gz,*.ytdl,*.tfstate*,*.class,*.pyc,*.pyo,*.elc,*.qmlc,*.jsc,*.fastq,*.fq,*.gb,*.fasta,*.fna,*.gbff,*.faa,po,CVS,.svn,.git,_darcs,.bzr,.hg,CMakeFiles,CMakeTmp,CMakeTmpQmake,.moc,.obj,.pch,.uic,.npm,.yarn,.yarn-cache,__pycache__,node_modules,node_packages,nbproject,.terraform,.venv,venv,core-dumps,lost+found";
             "exclude filters version" = 9;
           };

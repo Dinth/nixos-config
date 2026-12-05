@@ -9,3 +9,7 @@ result-*
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Python bytecode
+__pycache__/
+*.pyc

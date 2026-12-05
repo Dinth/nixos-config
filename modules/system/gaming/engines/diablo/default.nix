@@ -55,7 +55,7 @@ in {
       };
     }
     # macOS: nixpkgs builds neither for Darwin, so DevilutionX comes from a
-    # Homebrew cask, dormant until homebrew.enable is set.
+    # Homebrew cask.
     (lib.optionalAttrs isDarwin {
       homebrew.casks = ["devilutionx"];
     })

@@ -10,7 +10,13 @@
       url = "github:nixos/nixos-hardware/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    catppuccin.url = "github:catppuccin/nix/release-26.05";
+    # Follows our nixpkgs like the inputs around it: its release-26.05 branch
+    # targets the same release, and its own pin was a second nixpkgs snapshot
+    # in the lock for nothing.
+    catppuccin = {
+      url = "github:catppuccin/nix/release-26.05";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";
       inputs.nixpkgs.follows = "nixpkgs";

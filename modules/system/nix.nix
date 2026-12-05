@@ -66,7 +66,9 @@ in
       };
       nix.daemonCPUSchedPolicy = "idle";
       nix.daemonIOSchedClass = "idle";
-      # The NixOS module adds the flake-aware clean timer and NH_FLAKE wiring.
+      # Installs nh. Neither programs.nh.flake nor programs.nh.clean is set, so
+      # NH_FLAKE is not exported (run `nh os switch` from the checkout or give
+      # it the path) and pruning stays with nix.gc above.
       programs.nh.enable = true;
       # Shadows NixOS's built-in channel-based programs.command-not-found.
       programs.command-not-found.enable = false;

@@ -100,7 +100,7 @@ in {
       '';
     }
     # macOS: nixpkgs does not build VCMI for Darwin, so it comes from a
-    # Homebrew cask, dormant until homebrew.enable is set.
+    # Homebrew cask.
     (lib.optionalAttrs isDarwin {
       homebrew.casks = ["vcmi"];
       home-manager.users.${primaryUsername}.home.file =

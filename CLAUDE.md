@@ -97,7 +97,7 @@ Key patterns:
 
 - `secrets/secrets.nix` — Public key declarations
 - `secrets/deployment.nix` — Imports decrypted secrets
-- `secrets/*.age` — Encrypted files (git-ignored)
+- `secrets/*.age` — Encrypted files (committed: they only ever hold ciphertext)
 
 Reference in configs: `config.age.secrets.<name>.path` or `/run/agenix/<name>`
 

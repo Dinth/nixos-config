@@ -100,6 +100,16 @@ in {
     };
   };
 
+  # Homebrew, for the casks nixpkgs does not build for Darwin (the games in
+  # modules/system/gaming). nix-darwin only writes a Brewfile and runs
+  # `brew bundle` as system.primaryUser; it does not install Homebrew itself,
+  # which is already in /opt/homebrew. The onActivation defaults are left
+  # alone on purpose: cleanup = "none" keeps whatever was installed by hand
+  # (or by Mosyle) instead of uninstalling everything not declared here, and
+  # with autoUpdate/upgrade off a rebuild installs what is missing and nothing
+  # else.
+  homebrew.enable = true;
+
   # The desktop runs a firewall; the Mac's was off (per Mosyle). Apple-signed
   # services (sshd, AirDrop...) and properly signed apps may still accept
   # connections; stealth mode ignores pings and probes to closed ports. The

@@ -66,6 +66,18 @@
   };
   haosClaudeMd = ./haos/CLAUDE.md;
 
+  # The global instructions and the nixos-engineer agent name this flake's
+  # checkout, which is not at the same path on every host, so the files carry
+  # a {{repoPath}} placeholder filled in from primaryUser.repoPath.
+  inherit (config.primaryUser) repoPath;
+  globalClaudeMd = builtins.replaceStrings ["{{repoPath}}"] [repoPath] (builtins.readFile ./CLAUDE.md);
+  claudeAgents = pkgs.runCommand "claude-agents" {} ''
+    cp -r ${./agents} $out
+    chmod -R u+w $out
+    substituteInPlace $out/nixos-engineer.md \
+      --replace-fail '{{repoPath}}' ${lib.escapeShellArg repoPath}
+  '';
+
   # Project paths seeded as trusted in ~/.claude.json. Claude Code 2.1+
   # ignores a project's settings.local.json permissions AND re-prompts for
   # its .mcp.json servers until the folder is explicitly trusted
@@ -76,7 +88,7 @@
   trustedProjects = lib.unique (
     builtins.attrNames projectOverrides
     ++ [
-      "${userHome}/Documents/nixos-config"
+      repoPath
       "${userHome}/Documents/komodo_library"
       "${userHome}/.claude"
       "${userHome}/.config/opencode"
@@ -328,7 +340,12 @@
           "Bash(${pattern})"
           "Bash(rtk ${pattern})"
         ])
-        config.agentPermissions.askBashPatterns;
+        config.agentPermissions.askBashPatterns
+        # Any command naming a decrypted secret or an SSH private key. The
+        # Read denies below only bind the file tools, so without this the
+        # `cat`/`head`/`strings` allows above would print one unprompted. The
+        # leading `*` covers the `rtk` spelling too.
+        ++ map (needle: "Bash(*${needle}*)") config.agentPermissions.secretBashNeedles;
 
       # Secret-file globs come from libs/agent-permissions.nix so
       # claude-code and opencode deny the same paths. Project-relative
@@ -341,6 +358,10 @@
           "Read(./**/${g})"
         ])
         config.agentPermissions.denyReadGlobs
+        # Absolute paths (decrypted ragenix secrets, SSH private keys): the
+        # globs start with `/`, and `//` is how a Read rule spells the
+        # filesystem root.
+        ++ map (g: "Read(/${g})") config.agentPermissions.secretPaths
         ++ config.agentPermissions.mcpDeny;
     };
   };
@@ -655,11 +676,11 @@ in {
         associations.added."x-scheme-handler/claude-cli" = "claude-code-url-handler.desktop";
       };
       # Global Claude Code instructions
-      home.file.".claude/CLAUDE.md".source = ./CLAUDE.md;
+      home.file.".claude/CLAUDE.md".text = globalClaudeMd;
       # User-scope subagents — invoked by main Claude via the Agent tool with
       # subagent_type matching the `name:` field in each frontmatter.
       home.file.".claude/agents" = {
-        source = ./agents;
+        source = claudeAgents;
         recursive = true;
       };
       # User-scope skills — auto-activated by description match (e.g. the
@@ -669,7 +690,10 @@ in {
         recursive = true;
       };
       # Finance / health / food workspaces (see projectMcpServers above). PERSONAL.md
-      # is the ragenix-decrypted private context (modules/apps/opencode).
+      # is the ragenix-decrypted private context (modules/apps/opencode). It
+      # only exists once `ragenix -e <workspace>-personal.age` has created the
+      # secret; until then the import below names a missing file, which Claude
+      # Code skips, so the workspace loads AGENTS.md alone.
       home.file."Documents/finance/.mcp.json".text = builtins.toJSON {mcpServers = projectMcpServers.finance;};
       home.file."Documents/finance/CLAUDE.md".text = "@AGENTS.md\n@PERSONAL.md\n";
       home.file."Documents/health/.mcp.json".text = builtins.toJSON {mcpServers = projectMcpServers.health;};

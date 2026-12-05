@@ -4,7 +4,10 @@
   lib,
   catppuccin,
   ...
-}: {
+}: let
+  # Image checkpoints for stable-diffusion.cpp, beside the LLM weights.
+  sdModels = "${config.users.users.${config.primaryUser.name}.home}/Models/sd";
+in {
   imports = [
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
@@ -34,6 +37,13 @@
         interface-name = "enp5s0";
         autoconnect = true;
       };
+      # Wake-on-LAN by magic packet (64 = NM's WAKE_ON_LAN_MAGIC flag), so the
+      # desktop can be started remotely. Set here, on the profile, because
+      # NetworkManager owns the NIC and programs it each time the profile
+      # comes up. The firmware has to allow it as well (the PCI-E/LAN wake
+      # setting, with ErP off), and the packet has to arrive on this VLAN:
+      # pfSense can send it (Services > Wake-on-LAN), another VLAN cannot.
+      ethernet.wake-on-lan = 64;
       ipv4 = {
         method = "manual";
         address1 = "10.40.0.10/24,10.40.0.1";
@@ -87,14 +97,14 @@
   # stays as the fast SDXL fallback.
   stableDiffusion.checkpoints = {
     anima = {
-      diffusionModel = "/home/michal/Models/sd/anima/waiANIMA_v10Base10.safetensors";
-      llm = "/home/michal/Models/sd/anima/qwen_3_06b_base.safetensors";
-      vae = "/home/michal/Models/sd/anima/qwen_image_vae.safetensors";
+      diffusionModel = "${sdModels}/anima/waiANIMA_v10Base10.safetensors";
+      llm = "${sdModels}/anima/qwen_3_06b_base.safetensors";
+      vae = "${sdModels}/anima/qwen_image_vae.safetensors";
       extraFlags = ["--flow-shift" "3"];
     };
-    anime = "/home/michal/Models/sd/waiNSFWIllustrious_v14.safetensors";
-    photo = "/home/michal/Models/sd/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors";
-    base = "/home/michal/Models/sd/model.safetensors";
+    anime = "${sdModels}/waiNSFWIllustrious_v14.safetensors";
+    photo = "${sdModels}/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors";
+    base = "${sdModels}/model.safetensors";
   };
   stableDiffusion.defaultCheckpoint = "anima";
   # SDXL parks 6.6 GiB in VRAM, which the LLM also wants; --offload-to-cpu
@@ -117,24 +127,13 @@
   alloy.enable = true;
   # Wazuh agent → manager at edr.wickhay.uk.
   wazuh.enable = true;
-  primaryUser = {
-    name = "michal";
-    fullName = "Michal Gawronski-Kot";
-    email = "michal@gawronskikot.com";
-    publicKeys = [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINnJL7HYauYQWLSdKDZwGJBj/OWu+rBZEcaxS/Dn/Wtq"
-      "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIHw58iDAXminEmYKnzUjRzMhpR7rvULZZUZ0izMdiuhSAAAABHNzaDo="
-      "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIK+KGs2KSEQaHkzK+awc4QXMKu6kMn10F7cZ4raPcQJKAAAABHNzaDo="
-      "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIMOPDiAQbAD53X2neUh/vbIv7pRx2+qkZ7Ti9PH+CJ1yAAAABHNzaDo="
-    ];
-  };
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.${config.primaryUser.name} = {
     isNormalUser = true;
     shell = pkgs.zsh;
     description = config.primaryUser.fullName;
     # Dropped: "network" + "vboxusers" — neither group exists (no module
-    # creates them; VirtualBox is macOS-only here), so they only produced
+    # creates them; VirtualBox is not used on any host), so they only produced
     # activation warnings. "gamemode" stays — gaming.enable creates it here.
     extraGroups = ["networkmanager" "wheel" "scanner" "audio" "video" "dialout" "gamemode" "lp" "input"];
     openssh.authorizedKeys.keys = config.primaryUser.publicKeys;

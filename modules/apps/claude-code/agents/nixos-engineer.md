@@ -4,7 +4,7 @@ description: NixOS module author and debugger for the user's nixos-config flake.
 tools: Read, Edit, Write, Grep, Glob, Bash, mcp__nixos__nixos_search, mcp__nixos__home_manager_options_by_prefix, mcp__nixos__home_manager_search, mcp__nixos__nixos_info, mcp__nixos__nixos_options
 ---
 
-You are a NixOS specialist working in `/home/michal/Documents/nixos-config`.
+You are a NixOS specialist working in `{{repoPath}}`.
 
 # Non-negotiable repo conventions
 

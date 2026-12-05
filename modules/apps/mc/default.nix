@@ -260,8 +260,7 @@
   # store symlink — so new bookmarks belong in this list.
   mcHotlist = pkgs.writeText "hotlist" ''
     GROUP "NixOS"
-        ENTRY "nixos-config" URL "/home/${primaryUsername}/Documents/nixos-config"
-        ENTRY "/etc/nixos" URL "/etc/nixos"
+        ENTRY "nixos-config" URL "${config.primaryUser.repoPath}"
         ENTRY "current system" URL "/run/current-system"
     ENDGROUP
     GROUP "Mounts"

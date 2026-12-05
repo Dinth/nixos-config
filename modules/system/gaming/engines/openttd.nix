@@ -28,8 +28,7 @@ in {
   };
 
   config = mkIf (cfg.enable && cfg.openttd.enable) (mkMerge [
-    # macOS: a Homebrew cask, dormant until homebrew.enable is set. JGRPP has
-    # no cask (vanilla OpenTTD only).
+    # macOS: a Homebrew cask. JGRPP has no cask (vanilla OpenTTD only).
     (lib.optionalAttrs isDarwin {
       homebrew.casks = ["openttd"];
     })

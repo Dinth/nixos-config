@@ -21,7 +21,16 @@
       os.symbols.NixOS = "";
 
       # Flat format without Powerline arrows (fixes cursor position issues in Konsole)
-      format = lib.mkForce "$os$username$directory$git_branch$git_status$c$rust$golang$nodejs$php$java$kotlin$haskell$python$conda$nix_shell$time $cmd_duration$line_break$character";
+      format = lib.mkForce "$os$username$hostname$directory$git_branch$git_status$c$rust$golang$nodejs$php$java$kotlin$haskell$python$conda$nix_shell$time $cmd_duration$line_break$character";
+
+      # The same prompt is on every host, so over SSH (ssh_only is starship's
+      # default) the user segment grows an "on <host>" to tell r230 from the
+      # desktop. Styled like the preset's username so the two read as one
+      # segment; local prompts are unchanged.
+      hostname = {
+        format = "[on $hostname ]($style)";
+        style = "bg:red fg:crust";
+      };
 
       # Style nix-shell indicator to match the theme
       nix_shell = {
