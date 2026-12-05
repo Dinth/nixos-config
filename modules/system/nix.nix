@@ -47,6 +47,9 @@ in
       # nix-index database. The nix-index-database flake input ships a
       # prebuilt db so we don't have to run `nix-index` locally.
       programs.nix-index.enable = true;
+      # `, cmd` runs a program that is not installed, straight from nixpkgs,
+      # finding its package in the same prebuilt database.
+      programs.nix-index-database.comma.enable = true;
     }
 
     (lib.optionalAttrs (!isDarwin) {
@@ -59,17 +62,26 @@ in
           trusted-public-keys = extraTrustedPublicKeys;
         };
       nix.optimise.automatic = true;
-      nix.gc = {
-        automatic = true;
-        dates = "weekly";
-        options = "--delete-older-than ${gcOlderThan}";
-      };
       nix.daemonCPUSchedPolicy = "idle";
       nix.daemonIOSchedClass = "idle";
-      # Installs nh. Neither programs.nh.flake nor programs.nh.clean is set, so
-      # NH_FLAKE is not exported (run `nh os switch` from the checkout or give
-      # it the path) and pruning stays with nix.gc above.
-      programs.nh.enable = true;
+      programs.nh = {
+        enable = true;
+        # Exported as NH_FLAKE, so `nh os switch` (and the alias below) finds
+        # the checkout from any directory.
+        flake = config.primaryUser.repoPath;
+        # The weekly garbage collection, in place of nix.gc (the two must not
+        # both be on). Unlike `nix-collect-garbage --delete-older-than`, it
+        # always keeps the last five generations however old they are, and it
+        # also clears stale `result` and direnv roots.
+        clean = {
+          enable = true;
+          dates = "weekly";
+          extraArgs = "--keep 5 --keep-since ${gcOlderThan}";
+        };
+      };
+      # Same word as on the Mac (hosts/michal-macbook-pro); nh picks the
+      # configuration named after this host.
+      environment.shellAliases.rebuild = "nh os switch";
       # Shadows NixOS's built-in channel-based programs.command-not-found.
       programs.command-not-found.enable = false;
     })
@@ -91,8 +103,9 @@ in
       # the binary (point it at the flake with NH_FLAKE or an argument).
       environment.systemPackages = [pkgs.nh];
 
-      # nix.gc's counterpart. determinate-nixd's own GC only removes paths
-      # nothing refers to, and every old system and Home Manager generation
+      # The counterpart of the Linux side's weekly clean. determinate-nixd's
+      # own GC only removes paths nothing refers to, and every old system and
+      # Home Manager generation
       # still refers to its whole closure, so without this they pile up
       # forever. Runs Determinate's own Nix (no version skew against its
       # store); launchd catches up on a missed Sunday when the Mac wakes.

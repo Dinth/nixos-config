@@ -69,6 +69,7 @@ in {
     home-manager.users.${primaryUsername} = {
       home.packages = with pkgs; [
         orca-slicer # Slicer for 3d projects
+        openscad # Parametric CAD: the model is a script, so it diffs and agents can write it
       ];
       # OrcaSlicer.conf is mutable app state (Orca rewrites it on exit), so it
       # can't be an xdg.configFile; patch just the printer entries in place.

@@ -121,6 +121,7 @@
   '';
 in {
   imports = [
+    ./corsixth.nix
     ./daggerfall
     ./diablo
     ./openmw
@@ -137,7 +138,7 @@ in {
       default = config.gaming.enable;
       defaultText = lib.literalExpression "config.gaming.enable";
       description = ''
-        Game engines (OpenTTD, VCMI, DamnationX/DevilutionX, OpenTyrian, OpenSWOS) and
+        Game engines (OpenTTD, VCMI, DamnationX/DevilutionX, OpenTyrian, OpenSWOS, CorsixTH) and
         the GOG data import that feeds them. Separate from `gaming.enable` so light
         hosts (the tablet) get these without Wine/Lutris/scx/gamemode. Each
         engine also has its own `gaming.engines.<name>.enable`: on by default

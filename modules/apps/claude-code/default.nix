@@ -292,6 +292,27 @@
           ];
         }
       ];
+      PostToolUse = [
+        {
+          matcher = "Edit|Write";
+          hooks = [
+            {
+              type = "command";
+              command = toString nixFormatHook;
+            }
+          ];
+        }
+      ];
+      Notification = [
+        {
+          hooks = [
+            {
+              type = "command";
+              command = toString attentionNotifyScript;
+            }
+          ];
+        }
+      ];
       Stop = [
         {
           hooks = [
@@ -640,6 +661,54 @@
       "Claude finished" \
       "''${label:-session} done" \
       2>/dev/null || true
+  '';
+
+  # The same, for the moments Claude stops and waits: a permission prompt, or
+  # a prompt left idle. The payload's `message` says which.
+  attentionNotifyScript = pkgs.writeShellScript "claude-attention-notify.sh" ''
+    payload=$(</dev/stdin)
+    cwd=$(${lib.getExe pkgs.jq} -r '.cwd // empty' <<<"$payload" 2>/dev/null) || cwd=""
+    message=$(${lib.getExe pkgs.jq} -r '.message // empty' <<<"$payload" 2>/dev/null) || message=""
+    label=''${cwd##*/}
+    ${notifySend} \
+      --app-name='Claude Code' \
+      --icon=utilities-terminal \
+      --urgency=normal \
+      "Claude is waiting (''${label:-session})" \
+      "''${message:-It needs you to continue.}" \
+      2>/dev/null || true
+  '';
+
+  # Runs after every Edit and Write. A .nix file inside this flake's checkout
+  # is formatted with alejandra, the formatter `nix fmt` and CI enforce, so
+  # the tree never drifts and nobody has to remember the format step. Other
+  # repositories are left alone: they may use a different formatter.
+  #
+  # A file alejandra cannot parse ends the hook with exit 2, which hands the
+  # parse error to Claude at once instead of at the next `nix flake check`.
+  # When the file did change, Claude is told to read it again, because the
+  # text it just wrote is no longer what is on disk.
+  nixFormatHook = pkgs.writeShellScript "claude-nix-format.sh" ''
+    file=$(${lib.getExe pkgs.jq} -r '.tool_input.file_path // empty' 2>/dev/null) || exit 0
+    case "$file" in
+      ${lib.escapeShellArg repoPath}/*.nix) ;;
+      *) exit 0 ;;
+    esac
+    [ -f "$file" ] || exit 0
+
+    before=$(${pkgs.coreutils}/bin/cksum <"$file")
+    if ! errors=$(${lib.getExe pkgs.alejandra} --quiet "$file" 2>&1); then
+      printf 'alejandra could not format %s:\n%s\n' "$file" "$errors" >&2
+      exit 2
+    fi
+    if [ "$before" != "$(${pkgs.coreutils}/bin/cksum <"$file")" ]; then
+      ${lib.getExe pkgs.jq} -cn --arg file "$file" '{
+        hookSpecificOutput: {
+          hookEventName: "PostToolUse",
+          additionalContext: ("alejandra reformatted " + $file + ". Read it again before editing it further.")
+        }
+      }'
+    fi
   '';
 in {
   config = mkIf cfg.enable {

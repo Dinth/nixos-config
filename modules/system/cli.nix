@@ -65,6 +65,7 @@ in {
           doggo # A modern, user-friendly command-line DNS client (dig replacement)
           trippy # Network diagnostic tool (combines traceroute and ping in a TUI)
           openssl # TLS/crypto toolkit (s_client, x509 inspection, key/cert generation)
+          mosquitto # mosquitto_sub / mosquitto_pub for MQTT debugging (the broker in the same package is not enabled)
 
           # -- General Utilities --
           difftastic # Structural diff tool that compares code logic, not just text lines
@@ -72,6 +73,9 @@ in {
           tealdeer # Fast implementation of tldr - simplified, community-driven man pages
           tabiew # Terminal-based CSV and TSV viewer
           xxd # Hex dump utility (creates hex dump or restores from one)
+          yq-go # jq for YAML, installed as 'yq' (the name the agents' allow-list already has)
+          dust # Modern replacement for 'du' - sizes as a tree with bars
+          gdu # Interactive disk usage browser: walk a disk and delete what fills it
           sqlite.bin
 
           # -- Archiving --
@@ -95,6 +99,8 @@ in {
           acpi # Shows battery status and other ACPI information
           pciutils # Utilities for inspecting PCI devices (provides 'lspci')
           usbutils # Utilities for inspecting USB devices (provides 'lsusb')
+          tcpdump # Packet capture on the command line (run with sudo)
+          termshark # Terminal UI over tshark: Wireshark-style inspection, also over SSH
         ];
       # Single source of truth — zsh.nix used to redeclare cat/ls/tree with
       # different flags, so the effective alias depended on which file was

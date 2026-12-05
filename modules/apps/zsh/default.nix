@@ -24,6 +24,8 @@ in {
     };
 
     home-manager.users.${primaryUsername} = {config, ...}: {
+      # On PATH as well as sourced below: the functions it defines call it.
+      home.packages = [pkgs.nix-your-shell];
       home.sessionVariables.LS_COLORS = lib.removeSuffix "\n" (builtins.readFile (
         pkgs.runCommand "generate-ls-colors" {} ''
           ${getExe pkgs.vivid} generate catppuccin-${themeFlavor} > $out
@@ -37,6 +39,17 @@ in {
         enableCompletion = true;
         autosuggestion.enable = true;
         syntaxHighlighting.enable = true;
+
+        # Tab completion in an fzf picker instead of zsh's own menu: type to
+        # filter the candidates, with a preview for directories. Home Manager
+        # sources plugins after completionInit (fzf-tab needs compinit done)
+        # and before syntax highlighting, which has to wrap widgets last.
+        plugins = [
+          {
+            name = "fzf-tab";
+            src = "${pkgs.zsh-fzf-tab}/share/fzf-tab";
+          }
+        ];
 
         history = {
           size = 100000;
@@ -69,10 +82,12 @@ in {
           # Color completions using LS_COLORS
           zstyle ':completion:*' list-colors ''${(s.:.)LS_COLORS}
 
-          # Enhanced completion styling
-          zstyle ':completion:*' menu select
+          # Enhanced completion styling. fzf-tab draws the list, so zsh's own
+          # menu is off (it would grab the first Tab), and the group headings
+          # carry no colour escapes: fzf-tab only understands plain text there.
+          zstyle ':completion:*' menu no
           zstyle ':completion:*' group-name '''
-          zstyle ':completion:*:descriptions' format '%F{yellow}-- %d --%f'
+          zstyle ':completion:*:descriptions' format '[%d]'
           zstyle ':completion:*:warnings' format '%F{red}-- no matches found --%f'
           zstyle ':completion:*:default' list-prompt '%S%M matches%s'
 
@@ -82,6 +97,13 @@ in {
           # Partial completion suggestions
           zstyle ':completion:*' list-suffixes
           zstyle ':completion:*' expand prefix suffix
+
+          # fzf-tab: take colours, height and key bindings from FZF_DEFAULT_OPTS
+          # (the catppuccin palette lives there), switch between groups with
+          # < and >, and list a directory before cd-ing into it.
+          zstyle ':fzf-tab:*' use-fzf-default-opts yes
+          zstyle ':fzf-tab:*' switch-group '<' '>'
+          zstyle ':fzf-tab:complete:(cd|z):*' fzf-preview '${getExe pkgs.eza} -1 --color=always --icons=auto --group-directories-first $realpath'
 
           autoload -Uz compinit
 
@@ -174,6 +196,12 @@ in {
           man()      { _modern_hint man      tldr   "quick example-based docs";                command man      "$@"; }
           htop()     { _modern_hint htop     btop   "modern TUI with GPU + sensors";           command htop     "$@"; }
           unzip()    { _modern_hint unzip    unar   "also handles rar / 7z / tar / etc.";      command unzip    "$@"; }
+          du()       { _modern_hint du       dust   "sizes as a tree with bars";               command du       "$@"; }
+
+          # Keep zsh inside `nix develop`, `nix shell` and `nix-shell`, which
+          # otherwise drop into bash. Defines `nix` and `nix-shell` functions
+          # that pass this shell along.
+          source <(${getExe' pkgs.nix-your-shell "nix-your-shell"} zsh)
 
           ${lib.optionalString (!isDarwin) ''
             # macOS-style pbcopy for Linux. Not defined on macOS, where it

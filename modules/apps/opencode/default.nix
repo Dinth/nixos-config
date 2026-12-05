@@ -19,6 +19,32 @@
     then "catppuccin-macchiato"
     else "catppuccin";
 
+  # This machine's own llama-server (modules/services/llama-cpp), offered as a
+  # provider where it runs. opencode cannot ask an OpenAI-compatible server
+  # which models it has, so the ids come from llamaCpp.agentModels. `or`: that
+  # module is not imported on macOS.
+  llamaModels = config.llamaCpp.agentModels or {};
+  llamaProvider = lib.optionalAttrs ((config.llamaCpp.enable or false) && llamaModels != {}) {
+    llama = {
+      name = "llama-server (this machine)";
+      npm = "@ai-sdk/openai-compatible";
+      options.baseURL = "http://127.0.0.1:${toString config.llamaCpp.port}/v1";
+      models =
+        lib.mapAttrs (_: name: {
+          inherit name;
+          tools = true;
+          # The context every model gets unless its own section of the preset
+          # file says otherwise; opencode compacts the conversation before
+          # reaching it.
+          limit = {
+            context = config.llamaCpp.contextSize;
+            output = 4096;
+          };
+        })
+        llamaModels;
+    };
+  };
+
   # AGENTS.md marker dropped onto the HAOS /config CIFS share (outside $HOME,
   # so home.file can't manage it). Dropped at both /mnt/haos and the common
   # /mnt/haos/esphome subproject so opencode picks it up regardless of which it
@@ -213,25 +239,33 @@ in {
     })
     {
       home-manager.users.${primaryUsername} = {
-        home.packages = with pkgs; [
-          yamlfmt
-          yamllint # YAML linter — agents validate compose.yaml locally instead of improvising
-          php83Packages.php-cs-fixer
-          shfmt
-          libxml2
-          yaml-language-server
-          phpactor
-          bash-language-server
-          pyright
-          lemminx
-          shellcheck
-          prettier
-          mcp-nixos
-          djlint
-          ruff
-          nix-output-monitor
-          rtk # Rust Token Killer - reduces LLM token consumption
-        ];
+        home.packages = with pkgs;
+          [
+            yamlfmt
+            yamllint # YAML linter — agents validate compose.yaml locally instead of improvising
+            php83Packages.php-cs-fixer
+            shfmt
+            libxml2
+            yaml-language-server
+            phpactor
+            bash-language-server
+            pyright
+            lemminx
+            shellcheck
+            prettier
+            mcp-nixos
+            djlint
+            ruff
+            nix-output-monitor
+            rtk # Rust Token Killer - reduces LLM token consumption
+            actionlint # GitHub Actions workflow linter, for .github/workflows
+          ]
+          # `esphome config <device>.yaml` validates a device file. Linux only:
+          # the ESPHome sources live on the HAOS share, which the Mac does not
+          # mount.
+          ++ lib.optionals (!isDarwin) [
+            esphome
+          ];
         # Knowledge files — split by topic, loaded per-agent to avoid wasting context
         home.file.".config/opencode/knowledge/hosts.md".source = ./knowledge/hosts.md;
         home.file.".config/opencode/knowledge/docker.md".source = ./knowledge/docker.md;
@@ -282,46 +316,48 @@ in {
           enable = true;
           tui.theme = opencodeTheme;
           settings = {
-            provider = {
-              opencode = {
-                #               timeout = 120000;
-                #               retryAttempts = 3;
-                #               retryDelay = 1000;
-                #               retryExponentialBase = 2.0;
-                #               retryJitter = true;
-                #               maxRetryDelay = 60000;
-              };
-              google = {
-                #               timeout = 120000;
-                #               retryAttempts = 3;
-                #               retryDelay = 1000;
-                #               retryExponentialBase = 2.0;
-                #               retryJitter = true;
-                #               maxRetryDelay = 60000;
-              };
-              ollama = {
-                name = "Ollama (10.10.1.13)";
-                npm = "@ai-sdk/openai-compatible";
-                options = {
-                  baseURL = "http://10.10.1.13:11434/v1";
+            provider =
+              {
+                opencode = {
+                  #               timeout = 120000;
+                  #               retryAttempts = 3;
+                  #               retryDelay = 1000;
+                  #               retryExponentialBase = 2.0;
+                  #               retryJitter = true;
+                  #               maxRetryDelay = 60000;
                 };
-                #               timeout = 240000;  # 3 minutes - local models can be slower
-                #               retryAttempts = 2;  # Fewer retries for local server
-                #               retryDelay = 500;
-                #               retryExponentialBase = 1.5;
-                #               maxRetryDelay = 5000;
-                models = {
-                  "gpt-oss:20b" = {
-                    name = "GPT-OSS 20B";
-                    tools = true;
+                google = {
+                  #               timeout = 120000;
+                  #               retryAttempts = 3;
+                  #               retryDelay = 1000;
+                  #               retryExponentialBase = 2.0;
+                  #               retryJitter = true;
+                  #               maxRetryDelay = 60000;
+                };
+                ollama = {
+                  name = "Ollama (10.10.1.13)";
+                  npm = "@ai-sdk/openai-compatible";
+                  options = {
+                    baseURL = "http://10.10.1.13:11434/v1";
                   };
-                  "mistral-nemo:latest" = {
-                    name = "Mistral Nemo";
-                    tools = true;
+                  #               timeout = 240000;  # 3 minutes - local models can be slower
+                  #               retryAttempts = 2;  # Fewer retries for local server
+                  #               retryDelay = 500;
+                  #               retryExponentialBase = 1.5;
+                  #               maxRetryDelay = 5000;
+                  models = {
+                    "gpt-oss:20b" = {
+                      name = "GPT-OSS 20B";
+                      tools = true;
+                    };
+                    "mistral-nemo:latest" = {
+                      name = "Mistral Nemo";
+                      tools = true;
+                    };
                   };
                 };
-              };
-            };
+              }
+              // llamaProvider;
             #           rateLimit = {
             #             enabled = true;
             #             maxRequestsPerMinute = 30;
@@ -505,6 +541,13 @@ in {
               xml = {
                 command = [(lib.getExe pkgs.lemminx)];
                 extensions = [".xml"];
+              };
+              # nil, the server Kate already uses: syntax errors, undefined
+              # names and unused bindings come back with the edit that made
+              # them, instead of at the next `nix flake check`.
+              nix = {
+                command = [(lib.getExe pkgs.nil)];
+                extensions = [".nix"];
               };
             };
             formatter = {

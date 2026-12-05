@@ -65,6 +65,21 @@ in {
       '';
     };
 
+    agentModels = mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = {};
+      example = {"Qwen3.5-9B-Q6_K" = "Qwen 3.5 9B";};
+      description = ''
+        Models offered to opencode as a local provider: model id, as the
+        router reports it (`curl 127.0.0.1:8080/v1/models`), to the name shown
+        in opencode's model picker. Empty leaves the provider out.
+
+        The one place model ids are written down in Nix: opencode has no way
+        to discover them, and a model has to be listed to be selectable.
+        Which of them exist, and how each is tuned, stays in the preset file.
+      '';
+    };
+
     cpuFeatures = mkOption {
       type = lib.types.listOf (lib.types.enum [
         "SSE42"

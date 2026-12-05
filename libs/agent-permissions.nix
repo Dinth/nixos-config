@@ -104,6 +104,9 @@ in {
         "jq"
         "yq"
         "yamllint"
+        "actionlint"
+        # `esphome config` is not here: like `docker compose config` it prints
+        # the device config with every !secret resolved.
         # systemd / journal read-only
         "journalctl"
         "systemctl status"

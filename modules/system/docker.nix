@@ -35,6 +35,16 @@ in {
   config = mkIf cfg.enable {
     virtualisation.docker = {
       enable = true;
+      # Weekly `docker system prune`. Redeploys leave the previous image of
+      # every stack behind, and nothing else removes them. Only what has gone
+      # unused for a week goes: images, build cache, unused networks and
+      # containers that have been stopped that long. Volumes are never
+      # touched (that would take --volumes).
+      autoPrune = {
+        enable = true;
+        dates = "weekly";
+        flags = ["--all" "--filter" "until=168h"];
+      };
       daemon.settings = {
         # Keep fd:// for socket activation (docker.service requires docker.socket),
         # then append TCP if tcpClients are set. mkForce overrides the module default.
@@ -68,5 +78,8 @@ in {
     };
 
     users.users.${primaryUsername}.extraGroups = ["docker"];
+
+    # Terminal UI over the daemon: containers, logs, stats and images.
+    environment.systemPackages = [pkgs.lazydocker];
   };
 }

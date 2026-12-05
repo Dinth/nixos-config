@@ -23,6 +23,11 @@ in {
       gamescopeSession.enable = true;
       extraCompatPackages = [pkgs.proton-ge-bin];
       protontricks.enable = true;
+      # Steam Input sends its keyboard and mouse emulation through X11's
+      # XTEST, which a Wayland session ignores. extest preloads a shim that
+      # sends the same events through uinput instead, so controller layouts
+      # that map to keys work on the Plasma desktop (gamescope does not need it).
+      extest.enable = true;
     };
     programs.gamemode.enable = true;
     environment.systemPackages = with pkgs; [

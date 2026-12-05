@@ -186,6 +186,55 @@ in {
           wallpaperPictureOfTheDay.provider = "simonstalenhag";
           cursor.theme = "catppuccin-mocha-dark-cursors";
         };
+        # The pager in the panel below has nothing to show with one desktop,
+        # and desktops added by hand do not survive overrideConfig, which
+        # resets kwinrc at login. Ctrl+F1..F4 and Meta+Ctrl+Left/Right switch.
+        kwin.virtualDesktops = {
+          number = 4;
+          rows = 1;
+        };
+        # Tablet only. Inside a Plasma session PowerDevil takes the lid switch
+        # and the power key over from logind, and its own default is a plain
+        # suspend, so the suspend-then-hibernate logind is set up for (see
+        # hosts/michal-surface-go/hardware-configuration.nix: hibernate after
+        # 30 minutes asleep) has to be asked for here as well. Timeouts are in
+        # seconds; the five minutes on battery match logind's IdleActionSec.
+        powerdevil = lib.optionalAttrs (machineType == "tablet") {
+          AC = {
+            powerButtonAction = "sleep";
+            whenLaptopLidClosed = "sleep";
+            whenSleepingEnter = "standbyThenHibernate";
+            dimDisplay = {
+              enable = true;
+              idleTimeout = 300;
+            };
+            turnOffDisplay = {
+              idleTimeout = 600;
+              idleTimeoutWhenLocked = 60;
+            };
+            autoSuspend = {
+              action = "sleep";
+              idleTimeout = 1800;
+            };
+          };
+          battery = {
+            powerButtonAction = "sleep";
+            whenLaptopLidClosed = "sleep";
+            whenSleepingEnter = "standbyThenHibernate";
+            dimDisplay = {
+              enable = true;
+              idleTimeout = 60;
+            };
+            turnOffDisplay = {
+              idleTimeout = 120;
+              idleTimeoutWhenLocked = 30;
+            };
+            autoSuspend = {
+              action = "sleep";
+              idleTimeout = 300;
+            };
+          };
+        };
         spectacle.shortcuts = {
           captureRectangularRegion = "Meta+$";
           captureActiveWindow = "Meta+%";
