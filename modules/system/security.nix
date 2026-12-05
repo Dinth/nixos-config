@@ -628,10 +628,10 @@ in {
       # vulnix-scan`), and from there to Loki on the hosts that run Alloy, as
       # unit="vulnix-scan", where it can be searched and alerted on.
       vulnix-scan = {
-        script = "${lib.getExe pkgs.vulnix} --system --gc-roots --whitelist ${./vulnix-whitelist.toml} --verbose";
-        # vulnix's NVD cache defaults to ~/.cache; point it at the
-        # systemd-provided CacheDirectory so ProtectHome can stay on.
-        environment.XDG_CACHE_HOME = "/var/cache/vulnix";
+        # vulnix's NVD cache defaults to ~/.cache/vulnix and ignores
+        # XDG_CACHE_HOME, which crashed it on the read-only /root; point it
+        # at the systemd-provided CacheDirectory so ProtectHome can stay on.
+        script = "${lib.getExe pkgs.vulnix} --system --gc-roots --whitelist ${./vulnix-whitelist.toml} --cache-dir /var/cache/vulnix --verbose";
         serviceConfig = {
           Type = "oneshot";
           User = "root";
