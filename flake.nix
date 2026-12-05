@@ -48,7 +48,7 @@
     };
     # Game sources not in nixpkgs, tracked as source inputs so
     # `nix flake update` (nh os switch -u) brings new releases; packaged in
-    # modules/system/gaming and exposed via gamesOverlay below.
+    # modules/system/gaming/engines and exposed via gamesOverlay below.
     # `latest` is the tag upstream moves to each new release.
     opentyrian2000-engaged = {
       url = "github:wlfn1116/OpenTyrian2000-Engaged/latest";
@@ -166,8 +166,8 @@
     # Non-flake game sources (see the inputs). vcmiMods maps VCMI mod id ->
     # source tree, collected from every vcmi-mod-* input.
     gamesOverlay = final: _: {
-      opentyrian2000-engaged = final.callPackage ./modules/system/gaming/opentyrian2000-engaged.nix {src = opentyrian2000-engaged;};
-      openswos = final.callPackage ./modules/system/gaming/openswos.nix {src = openswos;};
+      opentyrian2000-engaged = final.callPackage ./modules/system/gaming/engines/opentyrian/package.nix {src = opentyrian2000-engaged;};
+      openswos = final.callPackage ./modules/system/gaming/engines/openswos/package.nix {src = openswos;};
       swos-scout = swos-scout.packages.${final.stdenv.hostPlatform.system}.default;
       vcmiMods =
         nixpkgs.lib.mapAttrs' (name: src: nixpkgs.lib.nameValuePair (nixpkgs.lib.removePrefix "vcmi-mod-" name) src)

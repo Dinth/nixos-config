@@ -1,0 +1,140 @@
+# Open-source engines for games whose data comes from the originals. Each
+# engine has its own module next to this one (packages, launchers, settings
+# and a `gaming.engines.<name>.enable` toggle); this one holds what they
+# share: the master toggle and the import of game data from the GOG offline
+# installers on the NAS.
+{
+  config,
+  lib,
+  pkgs,
+  isDarwin,
+  ...
+}: let
+  inherit (lib) mkIf mkMerge mkOption;
+  cfg = config.gaming.engines;
+  primaryUsername = config.primaryUser.name;
+
+  # Unpacks Diablo/Hellfire and Heroes 3 data from the GOG installers on the
+  # NAS into the per-user data dirs DamnationX/DevilutionX and VCMI read.
+  gogImport = pkgs.writeShellApplication {
+    name = "gog-import";
+    runtimeInputs = with pkgs; [coreutils findutils innoextract];
+    text =
+      builtins.replaceStrings
+      ["@gogLibrary@" "@heroes3Language@"]
+      [cfg.gogLibrary cfg.vcmi.language]
+      (builtins.readFile ./gog-game-data.sh);
+  };
+
+  # macOS: the NAS is read over SSH (no sshfs without a kernel extension) and
+  # the games keep their data in Application Support (DevilutionX via
+  # SDL_GetPrefPath, VCMI hardcodes it). Same key + passphrase secret as the
+  # desktop's sshfs mount of omv; the passphrase is fed through SSH_ASKPASS.
+  gogAskpass = pkgs.writeShellScript "gog-ssh-askpass" ''
+    exec ${pkgs.coreutils}/bin/cat ${config.age.secrets.id-ed25519-passphrase.path}
+  '';
+  importEnv = lib.optionalString isDarwin ''
+    export XDG_DATA_HOME="$HOME/Library/Application Support"
+    export GOG_REMOTE=${lib.escapeShellArg cfg.gogRemote.host}
+    export GOG_DIR=${lib.escapeShellArg cfg.gogRemote.dir}
+    export SSH_ASKPASS=${gogAskpass} SSH_ASKPASS_REQUIRE=force
+    export GOG_SSH="/usr/bin/ssh -i ${config.age.secrets.id-ed25519.path} -o IdentitiesOnly=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
+  '';
+
+  # What the login job and the `gog-game-data` command run: the engines' own
+  # import steps first (they do not need the NAS), then the GOG imports.
+  gogGameData = pkgs.writeShellScriptBin "gog-game-data" ''
+    set -euo pipefail
+    ${importEnv}
+    ${cfg.extraImportCommands}
+    exec ${lib.getExe gogImport}
+  '';
+in {
+  imports = [
+    ./diablo
+    ./openswos
+    ./opentyrian
+    ./openttd.nix
+    ./vcmi
+  ];
+
+  options.gaming.engines = {
+    enable = mkOption {
+      type = lib.types.bool;
+      default = config.gaming.enable;
+      defaultText = lib.literalExpression "config.gaming.enable";
+      description = ''
+        Game engines (OpenTTD, VCMI, DamnationX/DevilutionX, OpenTyrian, OpenSWOS) and
+        the GOG data import that feeds them. Separate from `gaming.enable` so light
+        hosts (the tablet) get these without Wine/Lutris/scx/gamemode. Each
+        engine also has its own `gaming.engines.<name>.enable`, on by default.
+      '';
+    };
+    gogLibrary = mkOption {
+      type = lib.types.str;
+      default = "/mnt/omv/Data/Games/GOG";
+      description = "Directory of GOG offline installers (one folder per game) to import engine data from.";
+    };
+    gogRemote = {
+      host = mkOption {
+        type = lib.types.str;
+        default = "root@10.10.1.13";
+        description = "macOS only: SSH destination holding the GOG library (read with `gogRemote.dir`).";
+      };
+      dir = mkOption {
+        type = lib.types.str;
+        default = "/Data/Games/GOG";
+        description = "macOS only: path of the GOG library on `gogRemote.host` (the desktop sees it as gogLibrary via sshfs).";
+      };
+    };
+    extraImportCommands = mkOption {
+      type = lib.types.lines;
+      default = "";
+      internal = true;
+      description = ''
+        Shell commands `gog-game-data` runs before the GOG imports. For engine
+        modules whose game data comes from somewhere other than the NAS.
+      '';
+    };
+  };
+
+  config = mkIf cfg.enable (mkMerge [
+    {
+      environment.systemPackages = [
+        pkgs.innoextract # unpack a GOG setup_*.exe by hand
+        gogGameData # manual re-run: gog-game-data
+      ];
+    }
+    (lib.optionalAttrs isDarwin {
+      # Import at login; skips games already imported and exits quietly
+      # when omv isn't reachable (away from home), so it simply retries.
+      # Re-run by hand with `gog-game-data`.
+      home-manager.users.${primaryUsername}.launchd.agents.gog-game-data = {
+        enable = true;
+        config = {
+          ProgramArguments = [(lib.getExe gogGameData)];
+          RunAtLoad = true;
+          ProcessType = "Background";
+          LowPriorityIO = true;
+          StandardOutPath = "${config.users.users.${primaryUsername}.home}/Library/Logs/gog-game-data.log";
+          StandardErrorPath = "${config.users.users.${primaryUsername}.home}/Library/Logs/gog-game-data.log";
+        };
+      };
+    })
+    (lib.optionalAttrs (!isDarwin) {
+      # Import the game data once per user. The script skips games already
+      # imported and exits cleanly when the NAS is unreachable, so it just
+      # retries on the next login. No RemainAfterExit: `systemctl --user start
+      # gog-game-data` re-runs it after dropping a new installer on the NAS.
+      home-manager.users.${primaryUsername}.systemd.user.services.gog-game-data = {
+        Unit.Description = "Import GOG/Steam game data for DamnationX and VCMI";
+        Service = {
+          Type = "oneshot";
+          ExecStart = lib.getExe gogGameData;
+          TimeoutStartSec = "30min";
+        };
+        Install.WantedBy = ["default.target"];
+      };
+    })
+  ]);
+}
