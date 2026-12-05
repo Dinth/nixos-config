@@ -20,8 +20,9 @@
     set -euo pipefail
     found=0
     for edid in /sys/class/drm/card*-*/edid; do
-      [ -s "$edid" ] || continue
-      vendor=$(${lib.getExe' pkgs.coreutils "od"} -An -tx1 -j8 -N2 "$edid" | ${lib.getExe' pkgs.coreutils "tr"} -d ' \n')
+      # sysfs reports every edid as size 0, so test -s would skip them all;
+      # a disconnected port has no bytes, so od fails and the port is skipped.
+      vendor=$(${lib.getExe' pkgs.coreutils "od"} -An -tx1 -j8 -N2 "$edid" 2>/dev/null | ${lib.getExe' pkgs.coreutils "tr"} -d ' \n') || continue
       [ "$vendor" = 15c3 ] || continue
       connector=''${edid%/edid}
       connector=''${connector##*/}
