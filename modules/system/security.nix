@@ -624,9 +624,11 @@ in {
         reloadTriggers = [config.environment.etc."audit/auditd.conf".source];
         serviceConfig.ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
       };
-      # Run vulnix daily
+      # Run vulnix daily. The report goes to the journal (`journalctl -u
+      # vulnix-scan`), and from there to Loki on the hosts that run Alloy, as
+      # unit="vulnix-scan", where it can be searched and alerted on.
       vulnix-scan = {
-        script = "${lib.getExe pkgs.vulnix} --system --gc-roots --whitelist ${./vulnix-whitelist.toml} --verbose > /var/log/vulnix.log 2>&1";
+        script = "${lib.getExe pkgs.vulnix} --system --gc-roots --whitelist ${./vulnix-whitelist.toml} --verbose";
         # vulnix's NVD cache defaults to ~/.cache; point it at the
         # systemd-provided CacheDirectory so ProtectHome can stay on.
         environment.XDG_CACHE_HOME = "/var/cache/vulnix";
@@ -638,14 +640,16 @@ in {
           IOSchedulingPriority = 6;
           # vulnix exit codes: 0 = clean, 1 = only whitelisted findings,
           # 2 = vulnerabilities found. All three are successful scans, not
-          # service failures — the report lands in /var/log/vulnix.log.
+          # service failures — the report is in the journal.
           SuccessExitStatus = [0 1 2];
+          # A report is a few thousand lines at once; journald's default rate
+          # limit would drop the tail of it.
+          LogRateLimitIntervalSec = 0;
           # Sandbox: vulnix only reads the store + gc-roots and talks to the
           # NVD mirror. read-only /home (not full ProtectHome) because
           # --gc-roots follows result symlinks into user checkouts.
           CacheDirectory = "vulnix";
           ProtectSystem = "strict";
-          ReadWritePaths = ["/var/log"];
           ProtectHome = "read-only";
           PrivateTmp = true;
           NoNewPrivileges = true;
@@ -659,12 +663,17 @@ in {
         after = ["network-online.target"];
         wants = ["network-online.target"];
       };
-      # Run lynis weekly
+      # Run lynis weekly. The audit is printed to the journal, and reaches
+      # Loki the same way as vulnix (unit="lynis-scan"); the line to watch is
+      # "Hardening index". --quick never waits for a key press, --no-colors
+      # keeps escape codes out of the log. The report file stays for
+      # `lynis show details <TEST-ID>`.
       lynis-scan = {
-        script = "${lib.getExe pkgs.lynis} audit system --report-file /var/log/lynis/lynis-report.dat > /dev/null 2>&1";
+        script = "${lib.getExe pkgs.lynis} audit system --quick --no-colors --report-file /var/log/lynis/lynis-report.dat";
         serviceConfig = {
           Type = "oneshot";
           User = "root";
+          LogRateLimitIntervalSec = 0;
           # Deliberately NOT filesystem/namespace-sandboxed: lynis audits the
           # real system state (mount options, /tmp perms, home dirs, ...), so
           # ProtectSystem/ProtectHome/PrivateTmp would make it audit the

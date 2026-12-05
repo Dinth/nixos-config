@@ -606,7 +606,15 @@ in {
             # re-spawns nested searches) and the sshfs NAS, hanging Dolphin in
             # D state on kio-fuse. Baloo answers from its index instead.
             "Search"."SearchTool" = "Baloo";
-            "PreviewSettings"."Plugins" = "appimagethumbnail,audiothumbnail,blenderthumbnail,comicbookthumbnail,cursorthumbnail,djvuthumbnail,ebookthumbnail,exrthumbnail,directorythumbnail,fontthumbnail,imagethumbnail,jpegthumbnail,kraorathumbnail,windowsexethumbnail,windowsimagethumbnail,mobithumbnail,opendocumentthumbnail,gsthumbnail,rawthumbnail,svgthumbnail,ffmpegthumbs";
+            # The f3d entries are its .thumbnailer files (modules/apps/OrcaSlicer),
+            # named here the way Dolphin stores such thumbnailers: the file name
+            # without its extension. Not confirmed on this system. If 3D models
+            # get no thumbnail, tick them under Configure Dolphin > Interface >
+            # Previews and copy the names Dolphin writes to this key in
+            # ~/.config/dolphinrc (before the next login resets the file).
+            "PreviewSettings"."Plugins" =
+              "appimagethumbnail,audiothumbnail,blenderthumbnail,comicbookthumbnail,cursorthumbnail,djvuthumbnail,ebookthumbnail,exrthumbnail,directorythumbnail,fontthumbnail,imagethumbnail,jpegthumbnail,kraorathumbnail,windowsexethumbnail,windowsimagethumbnail,mobithumbnail,opendocumentthumbnail,gsthumbnail,rawthumbnail,svgthumbnail,ffmpegthumbs"
+              + lib.optionalString config.orcaslicer.enable ",f3d-plugin-native,f3d-plugin-assimp,f3d-plugin-occt";
             "VersionControl"."enabledPlugins" = "Git";
           };
         };

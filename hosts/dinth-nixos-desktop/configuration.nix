@@ -82,10 +82,10 @@ in {
   # SillyBunny on 127.0.0.1:8000 as its frontend. Both loopback-only; the
   # Ollama instance on omv stays where it is for everything else.
   llamaCpp.enable = true;
-  # Local models opencode may pick, under "llama-server (this machine)". Only
-  # the id this config already names is listed; add the others from
-  # `curl 127.0.0.1:8080/v1/models`.
-  llamaCpp.agentModels."Qwen3.5-9B-Q6_K" = "Qwen 3.5 9B (local)";
+  # Local models opencode may pick, under "llama-server (this machine)": none
+  # yet, which leaves that provider out. Ids come from
+  # `curl -s 127.0.0.1:8080/v1/models | jq -r '.data[].id'`, as in
+  #   llamaCpp.agentModels."<id>" = "<name in the picker>";
   sillybunny.enable = true;
   # Image generation for SillyBunny, same Vulkan story as llama-cpp. The
   # unit is gated on a checkpoint existing in ~/Models/sd, so it stays

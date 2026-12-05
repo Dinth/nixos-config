@@ -59,6 +59,14 @@ in {
     };
   };
   config = mkIf cfg.enable {
+    # f3d: a fast viewer for STL, 3MF, STEP, OBJ and glTF. It also ships
+    # freedesktop .thumbnailer files, which Dolphin uses for file types none
+    # of its own plugins cover (KIO 6.6 and later). A system package, so
+    # those files land under share/thumbnailers in the system profile, where
+    # Dolphin looks. The entries themselves are switched on in
+    # modules/system/kde.nix, where the preview list is pinned.
+    environment.systemPackages = [pkgs.f3d];
+    environment.pathsToLink = ["/share/thumbnailers"];
     networking.firewall = {
       allowedUDPPorts = [
         2021 # Bambu Printer Discovery

@@ -68,7 +68,7 @@ in {
     agentModels = mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = {};
-      example = {"Qwen3.5-9B-Q6_K" = "Qwen 3.5 9B";};
+      example = {"Some-Model-Q4_K_M" = "Some Model (local)";};
       description = ''
         Models offered to opencode as a local provider: model id, as the
         router reports it (`curl 127.0.0.1:8080/v1/models`), to the name shown
