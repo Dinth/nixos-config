@@ -28,6 +28,32 @@ in {
   };
 
   config = mkIf (cfg.enable && cfg.diablo.enable) (mkMerge [
+    {
+      # One data dir for both engines. DIABDAT.MPQ is the base game; the
+      # hellfire archives enable the expansion.
+      gaming.engines.gogImports.diablo = {
+        folder = "Diablo + Hellfire/windows";
+        installer = "setup_diablo*.exe";
+        include = [
+          "DIABDAT.MPQ"
+          "hellfire/hellfire.mpq"
+          "hellfire/hfmonk.mpq"
+          "hellfire/hfmusic.mpq"
+          "hellfire/hfvoice.mpq"
+        ];
+        dest = "diasurgical/devilution";
+        markers = ["DIABDAT.MPQ" "hellfire.mpq"];
+        # Hellfire's hidden Bard and Barbarian classes: DevilutionX only lists
+        # them when hfbard.mpq/hfbarb.mpq (an unofficial fan pack) exist or
+        # these settings are on. Seeded on a fresh import only; the game owns
+        # diablo.ini afterwards.
+        seed."diablo.ini" = ''
+          [Game]
+          Test Bard=1
+          Test Barbarian=1
+        '';
+      };
+    }
     # macOS: nixpkgs builds neither for Darwin, so DevilutionX comes from a
     # Homebrew cask, dormant until homebrew.enable is set.
     (lib.optionalAttrs isDarwin {

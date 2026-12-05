@@ -3,6 +3,12 @@
 # and a `gaming.engines.<name>.enable` toggle); this one holds what they
 # share: the master toggle and the import of game data from the GOG offline
 # installers on the NAS.
+#
+# Adding an engine: a new module here, listed in `imports` below, that
+# installs the package and, if the engine needs the original game's files,
+# declares them in `gaming.engines.gogImports.<name>` (see ./diablo for one).
+# Data that needs more than unpacking keeps its own script: ./vcmi/hd-edition.sh
+# runs through `extraImportCommands`, ./openswos has its own service.
 {
   config,
   lib,
@@ -14,15 +20,64 @@
   cfg = config.gaming.engines;
   primaryUsername = config.primaryUser.name;
 
-  # Unpacks Diablo/Hellfire and Heroes 3 data from the GOG installers on the
-  # NAS into the per-user data dirs DamnationX/DevilutionX and VCMI read.
+  # One entry of gaming.engines.gogImports.
+  gogImportType = lib.types.submodule {
+    options = {
+      folder = mkOption {
+        type = lib.types.str;
+        example = "Diablo + Hellfire/windows";
+        description = "Directory holding the installer, relative to `gogLibrary`.";
+      };
+      installer = mkOption {
+        type = lib.types.str;
+        example = "setup_diablo*.exe";
+        description = "Glob for the installer's file name; the newest match is used.";
+      };
+      include = mkOption {
+        type = lib.types.nonEmptyListOf lib.types.str;
+        example = ["DIABDAT.MPQ" "hellfire/hellfire.mpq"];
+        description = ''
+          Files and directories to take from the installer. Each one lands
+          directly in `dest` under its own name (`hellfire/hellfire.mpq`
+          becomes `<dest>/hellfire.mpq`); a directory the engine has already
+          created there is merged into.
+        '';
+      };
+      dest = mkOption {
+        type = lib.types.str;
+        example = "diasurgical/devilution";
+        description = "The engine's data directory, relative to `$XDG_DATA_HOME`.";
+      };
+      markers = mkOption {
+        type = lib.types.nonEmptyListOf lib.types.str;
+        example = ["DIABDAT.MPQ"];
+        description = ''
+          Paths under `dest` that show the data is in place: the import is
+          skipped once all of them exist. The file name is matched
+          case-insensitively.
+        '';
+      };
+      seed = mkOption {
+        type = lib.types.attrsOf lib.types.str;
+        default = {};
+        description = ''
+          Files to write after a fresh import (path under `dest` -> contents)
+          unless they already exist. For settings the game owns afterwards.
+        '';
+      };
+    };
+  };
+
+  # Unpacks what the engine modules declare in gogImports from the GOG
+  # installers on the NAS into the per-user data dirs the engines read.
+  gogManifest = pkgs.writeText "gog-imports.json" (builtins.toJSON cfg.gogImports);
   gogImport = pkgs.writeShellApplication {
     name = "gog-import";
-    runtimeInputs = with pkgs; [coreutils findutils innoextract];
+    runtimeInputs = with pkgs; [coreutils findutils innoextract jq];
     text =
       builtins.replaceStrings
-      ["@gogLibrary@" "@heroes3Language@"]
-      [cfg.gogLibrary cfg.vcmi.language]
+      ["@gogLibrary@" "@manifest@"]
+      [cfg.gogLibrary "${gogManifest}"]
       (builtins.readFile ./gog-game-data.sh);
   };
 
@@ -86,6 +141,15 @@ in {
         default = "/Data/Games/GOG";
         description = "macOS only: path of the GOG library on `gogRemote.host` (the desktop sees it as gogLibrary via sshfs).";
       };
+    };
+    gogImports = mkOption {
+      type = lib.types.attrsOf gogImportType;
+      default = {};
+      description = ''
+        Game data `gog-game-data` unpacks from the GOG offline installers
+        under `gogLibrary`, keyed by the name used in its log lines. Each
+        engine module declares its own.
+      '';
     };
     extraImportCommands = mkOption {
       type = lib.types.lines;

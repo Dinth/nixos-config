@@ -1,14 +1,30 @@
 set -euo pipefail
 
-# Import game data for the native engines (DevilutionX, VCMI) from the GOG
-# offline installers on the NAS. Idempotent: a game whose data is already in
-# place is skipped, so this is safe to run on every login.
+# Import game data for the native engines from the GOG offline installers on
+# the NAS. What to import is not written here: each engine's Nix module
+# declares it (gaming.engines.gogImports) and the Nix wrapper passes the lot
+# in as a JSON manifest, one entry per game:
 #
-# GOG_DIR is substituted by the Nix wrapper; override it in the environment
-# to import from somewhere else. Set GOG_REMOTE=host to read GOG_DIR on that
-# host over SSH instead of from a local mount (macOS has no sshfs without a
-# kernel extension); GOG_SSH is the ssh command line to use for it.
+#   "diablo": {
+#     "folder": "Diablo + Hellfire/windows",  directory under GOG_DIR
+#     "installer": "setup_diablo*.exe",       glob; the newest match is used
+#     "include": ["DIABDAT.MPQ", ...],        paths to take from the installer
+#     "dest": "diasurgical/devilution",       directory under XDG_DATA_HOME
+#     "markers": ["DIABDAT.MPQ", ...],        all present = already imported
+#     "seed": {"diablo.ini": "..."}           files to create once, if missing
+#   }
+#
+# Idempotent: an entry whose markers are all in place is skipped, and the NAS
+# is only looked at when something is left to import, so this is safe to run
+# on every login.
+#
+# The manifest and GOG_DIR are substituted by the Nix wrapper; override them
+# in the environment (GOG_MANIFEST, GOG_DIR) to import something else or from
+# somewhere else. Set GOG_REMOTE=host to read GOG_DIR on that host over SSH
+# instead of from a local mount (macOS has no sshfs without a kernel
+# extension); GOG_SSH is the ssh command line to use for it.
 
+MANIFEST="${GOG_MANIFEST:-@manifest@}"
 GOG_DIR="${GOG_DIR:-@gogLibrary@}"
 GOG_REMOTE="${GOG_REMOTE:-}"
 read -ra gog_ssh <<<"${GOG_SSH:-ssh}"
@@ -20,6 +36,12 @@ cleanup() {
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 }
 trap cleanup EXIT
+
+# Print value $2 of manifest entry $1. $2 is a jq path such as `.dest`, or
+# `.include[]` for one array element per line.
+field() {
+  jq -r --arg name "$1" ".[\$name]$2" "$MANIFEST"
+}
 
 # Print the newest installer matching glob $2 in library subdirectory $1
 # (nothing if there is none). Globbing keeps this working when GOG bumps the
@@ -58,58 +80,86 @@ extract() {
   innoextract --gog --silent --output-dir "$tmp" "${includes[@]}" "$installer"
 }
 
-# Diablo + Hellfire -> DamnationX (DevilutionX on the Mac; same data dir). DIABDAT.MPQ is the base game; the four
-# hf*.mpq / hellfire.mpq archives enable the Hellfire expansion.
-import_diablo() {
-  local dest="$DATA_HOME/diasurgical/devilution"
-  if [ -e "$dest/DIABDAT.MPQ" ] && [ -e "$dest/hellfire.mpq" ]; then
-    echo "diablo: data already present, skipping"
-    return 0
-  fi
-  local installer
-  installer="$(find_installer "Diablo + Hellfire/windows" 'setup_diablo*.exe')"
-  if [ -z "$installer" ]; then
-    echo "diablo: no installer under $GOG_DIR, skipping"
-    return 0
-  fi
-  echo "diablo: extracting $installer"
-  extract "$installer" DIABDAT.MPQ hellfire/hellfire.mpq hellfire/hfmonk.mpq \
-    hellfire/hfmusic.mpq hellfire/hfvoice.mpq
-  mkdir -p "$dest"
-  mv -f "$tmp/DIABDAT.MPQ" "$tmp"/hellfire/*.mpq "$dest/"
-  cleanup
-  # Hellfire's hidden Bard and Barbarian classes: DevilutionX only lists them
-  # when hfbard.mpq/hfbarb.mpq (an unofficial fan pack) exist or these
-  # settings are on. Seed the settings on a fresh install only; the game owns
-  # diablo.ini afterwards.
-  if [ ! -e "$dest/diablo.ini" ]; then
-    printf '[Game]\nTest Bard=1\nTest Barbarian=1\n' >"$dest/diablo.ini"
-  fi
-  echo "diablo: installed to $dest"
+# Succeed when every marker of entry $1 is in place. Only the file name is
+# matched case-insensitively: installers differ in how they spell data files
+# (H3bitmap.lod, h3bitmap.lod).
+imported() {
+  local dest marker
+  dest="$DATA_HOME/$(field "$1" .dest)"
+  while IFS= read -r marker; do
+    if [ -z "$(find "$dest/$(dirname "$marker")" -maxdepth 1 -iname "$(basename "$marker")" 2>/dev/null)" ]; then
+      return 1
+    fi
+  done < <(field "$1" '.markers[]')
 }
 
-# Heroes of Might and Magic 3 Complete (RoE + AB + SoD) -> VCMI, which wants
-# the original Data, Maps and Mp3 directories under its user data dir.
-import_heroes3() {
-  local dest="$DATA_HOME/vcmi"
-  if [ -n "$(find "$dest/Data" -maxdepth 1 -iname 'h3bitmap.lod' 2>/dev/null)" ]; then
-    echo "heroes3: data already present, skipping"
-    return 0
+# Move extracted path $1 into directory $2 under its own name. A directory
+# the engine has already created there (VCMI makes an empty Maps/) is merged
+# into instead of replaced.
+install_path() {
+  local target
+  target="$2/$(basename "$1")"
+  if [ -d "$1" ] && [ -d "$target" ]; then
+    cp -a "$1/." "$target/"
+  else
+    mv -f "$1" "$2/"
   fi
-  local installer
-  installer="$(find_installer "Heroes of Might and Magic® 3 Complete/windows/@heroes3Language@" 'setup_heroes*.exe')"
-  if [ -z "$installer" ]; then
-    echo "heroes3: no installer under $GOG_DIR, skipping"
-    return 0
-  fi
-  echo "heroes3: extracting $installer"
-  extract "$installer" Data Maps Mp3
-  mkdir -p "$dest"
-  # VCMI may already have created an empty Maps/, so merge instead of rename.
-  cp -a "$tmp/Data" "$tmp/Maps" "$tmp/Mp3" "$dest/"
-  cleanup
-  echo "heroes3: installed to $dest"
 }
+
+# Import manifest entry $1: unpack its paths from the newest matching
+# installer and move each one into the engine's data directory.
+import_game() {
+  local name="$1"
+  local folder dest installer
+  folder="$(field "$name" .folder)"
+  dest="$DATA_HOME/$(field "$name" .dest)"
+  installer="$(find_installer "$folder" "$(field "$name" .installer)")"
+  if [ -z "$installer" ]; then
+    echo "$name: no installer under $GOG_DIR/$folder, skipping"
+    return 0
+  fi
+  echo "$name: extracting $installer"
+
+  local includes=()
+  local path found
+  while IFS= read -r path; do includes+=("$path"); done < <(field "$name" '.include[]')
+  extract "$installer" "${includes[@]}"
+  mkdir -p "$dest"
+  for path in "${includes[@]}"; do
+    # innoextract matches --include case-insensitively and keeps the
+    # installer's own spelling, so look the path up the same way.
+    found="$(find "$tmp" -ipath "$tmp/$path" -print -quit)"
+    if [ -z "$found" ]; then
+      echo "$name: $path is not in $installer" >&2
+      return 1
+    fi
+    install_path "$found" "$dest"
+  done
+  cleanup
+
+  # Settings the game owns afterwards: written after a fresh import only,
+  # and never over a file that is already there.
+  local file
+  while IFS= read -r file; do
+    if [ ! -e "$dest/$file" ]; then
+      mkdir -p "$(dirname "$dest/$file")"
+      # shellcheck disable=SC2016 # $name/$file are jq variables, not shell
+      jq -j --arg name "$name" --arg file "$file" '.[$name].seed[$file]' "$MANIFEST" >"$dest/$file"
+    fi
+  done < <(field "$name" '.seed | keys[]')
+  echo "$name: installed to $dest"
+}
+
+# Sort out what is left to do before going anywhere near the NAS.
+pending=()
+while IFS= read -r name; do
+  if imported "$name"; then
+    echo "$name: data already present, skipping"
+  else
+    pending+=("$name")
+  fi
+done < <(jq -r 'keys[]' "$MANIFEST")
+if [ "${#pending[@]}" -eq 0 ]; then exit 0; fi
 
 if [ -n "$GOG_REMOTE" ]; then
   if ! "${gog_ssh[@]}" "$GOG_REMOTE" "test -d $(printf %q "$GOG_DIR")" 2>/dev/null; then
@@ -121,5 +171,6 @@ elif [ ! -d "$GOG_DIR" ]; then
   exit 0
 fi
 
-import_diablo
-import_heroes3
+for name in "${pending[@]}"; do
+  import_game "$name"
+done

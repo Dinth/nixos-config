@@ -73,8 +73,19 @@ in {
 
   config = mkIf (cfg.enable && cfg.vcmi.enable) (mkMerge [
     {
-      # Neither needs the NAS. vcmi-config runs second so that a freshly
-      # imported hd-edition mod is enabled without waiting for a rebuild.
+      # Heroes of Might and Magic 3 Complete (RoE + AB + SoD): VCMI wants the
+      # original Data, Maps and Mp3 directories under its user data dir.
+      gaming.engines.gogImports.heroes3 = {
+        folder = "Heroes of Might and Magic® 3 Complete/windows/${cfg.vcmi.language}";
+        installer = "setup_heroes*.exe";
+        include = ["Data" "Maps" "Mp3"];
+        dest = "vcmi";
+        markers = ["Data/h3bitmap.lod"];
+      };
+
+      # The HD Edition comes from Steam, not the NAS. vcmi-config runs after
+      # it so that a freshly built hd-edition mod is enabled without waiting
+      # for a rebuild.
       gaming.engines.extraImportCommands = ''
         ${lib.getExe hdEdition}
         ${applyVcmiConfig}
