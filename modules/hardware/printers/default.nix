@@ -7,6 +7,20 @@
   inherit (lib) mkIf;
   inherit (lib) mkOption;
   cfg = config.printers;
+
+  printer = {
+    name = "Canon_MF270_Series";
+    location = "Wickhay";
+    # No query string: lpadmin -m everywhere fetches IPP attributes from this
+    # URI verbatim, so backend options like ?contimeout= make the resource
+    # path 404 and PPD creation fails with "No IPP attributes".
+    # /ipp/print is the path the printer advertises in printer-uri-supported.
+    deviceUri = "ipp://10.10.10.40/ipp/print";
+    ppdOptions = {
+      PageSize = "A4";
+      Duplex = "DuplexNoTumble";
+    };
+  };
 in {
   options = {
     printers = {
@@ -33,43 +47,48 @@ in {
         '';
         cups-pdf.enable = false;
       };
-      avahi.publish = {
-        enable = true;
-        userServices = true;
+      avahi.settings.publish = {
+        disable-publishing = false;
+        disable-user-service-publishing = false;
+        publish-addresses = true;
       };
     };
-    hardware = {
-      printers = {
-        ensurePrinters = [
-          {
-            name = "Canon_MF270_Series";
-            location = "Wickhay";
-            # No query string: lpadmin -m everywhere fetches IPP attributes from this
-            # URI verbatim, so backend options like ?contimeout= make the resource
-            # path 404 and PPD creation fails with "No IPP attributes".
-            # /ipp/print is the path the printer advertises in printer-uri-supported.
-            deviceUri = "ipp://10.10.10.40/ipp/print";
-            model = "everywhere";
-            ppdOptions = {
-              PageSize = "A4";
-              Duplex = "DuplexNoTumble";
-            };
-          }
-        ];
-        ensureDefaultPrinter = "Canon_MF270_Series";
-      };
-      sane = {
-        enable = true;
-        extraBackends = [pkgs.sane-airscan];
-      };
+    hardware.sane = {
+      enable = true;
+      extraBackends = [pkgs.sane-airscan];
     };
 
-    # Retry ensure-printers if the printer is asleep/offline at boot.
-    # NB: do NOT add SuccessExitStatus = [0 1] here - lpadmin exits 1 on real
-    # config errors too, so it both hides them and stops Restart=on-failure
-    # from ever firing.
+    # Our own queue setup instead of hardware.printers.ensurePrinters. Since
+    # NixOS 26.11 that option runs lpadmin as cups.service's ExecStartPost, and
+    # `-m everywhere` has to reach the printer to build the PPD -- so a printer
+    # asleep at boot would fail cups.service itself, not just leave the queue
+    # missing. Run apart from CUPS, a sleeping printer only delays this unit.
+    #
+    # RemainAfterExit keeps it active once done, so switch-to-configuration
+    # re-runs it when the printer definition changes instead of skipping a
+    # dead oneshot.
     systemd.services.ensure-printers = {
+      description = "Ensure the ${printer.name} queue exists";
+      wantedBy = ["multi-user.target"];
+      after = ["network-online.target" "cups.service"];
+      wants = ["network-online.target"];
+      path = [config.services.printing.package];
+      script = ''
+        lpadmin -p ${lib.escapeShellArg printer.name} \
+          -v ${lib.escapeShellArg printer.deviceUri} \
+          -m everywhere \
+          -L ${lib.escapeShellArg printer.location} \
+          ${lib.escapeShellArgs (lib.concatLists (lib.mapAttrsToList (name: value: ["-o" "${name}=${value}"]) printer.ppdOptions))} \
+          -E
+        lpadmin -d ${lib.escapeShellArg printer.name}
+      '';
+      # Retry while the printer is asleep/offline at boot.
+      # NB: do NOT add SuccessExitStatus = [0 1] here - lpadmin exits 1 on real
+      # config errors too, so it both hides them and stops Restart=on-failure
+      # from ever firing.
       serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
         Restart = "on-failure";
         RestartSec = "30s";
       };
@@ -78,9 +97,6 @@ in {
         StartLimitBurst = 3;
         StartLimitIntervalSec = 180;
       };
-      # Run after network is online
-      after = ["network-online.target" "cups.service"];
-      wants = ["network-online.target"];
     };
   };
 }

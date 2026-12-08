@@ -314,7 +314,9 @@ in {
         };
         programs.opencode = {
           enable = true;
-          tui.theme = opencodeTheme;
+          # OpenCode 2 reads terminal-client settings from cli.json, where theme
+          # is an object; the old tui.json is ignored.
+          cli.theme.name = opencodeTheme;
           settings = {
             provider =
               {

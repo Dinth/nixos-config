@@ -67,11 +67,12 @@ in {
       # sched-ext userspace scheduler tuned for interactive/gaming latency:
       # LAVD (Latency-criticality Aware Virtual Deadline) prioritises the
       # wake-up chains games sit on over batch work. Needs CONFIG_SCHED_CLASS_EXT
-      # (kernel ≥ 6.12 — gaming hosts run linuxPackages_latest). Reversible at
-      # runtime with `systemctl stop scx` (falls back to EEVDF).
-      services.scx = {
+      # (kernel ≥ 6.12 — gaming hosts run linuxPackages_latest). scx_loader
+      # starts it at boot; `scxctl switch --sched bpfland` swaps schedulers
+      # live and `scxctl stop` falls back to EEVDF, all without a rebuild.
+      services.scx-loader = {
         enable = true;
-        scheduler = "scx_lavd";
+        config.default_sched = "scx_lavd";
       };
 
       programs.gamemode = {

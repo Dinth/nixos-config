@@ -41,9 +41,8 @@
       # (see modules/apps/weechat). Everything graphical now goes through the
       # hunspell/nuspell stack in modules/system/dictionaries.nix.
       environment.systemPackages = with pkgs; [
+        # en-computers and en-science left nixpkgs in 26.11 (upstream gone).
         aspellDicts.en
-        aspellDicts.en-computers
-        aspellDicts.en-science
         aspellDicts.pl
         aspell
       ];

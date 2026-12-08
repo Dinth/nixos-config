@@ -2,7 +2,7 @@
   description = "NixOS configuration";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     # Hardware Specific Configurations. Its own nixpkgs input is only used by
     # upstream's CI/examples, so follow ours — otherwise the lock pins a
     # second, unused nixpkgs snapshot that every fresh clone has to fetch.
@@ -10,15 +10,15 @@
       url = "github:nixos/nixos-hardware/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Follows our nixpkgs like the inputs around it: its release-26.05 branch
+    # Follows our nixpkgs like the inputs around it: its release-26.11 branch
     # targets the same release, and its own pin was a second nixpkgs snapshot
     # in the lock for nothing.
     catppuccin = {
-      url = "github:catppuccin/nix/release-26.05";
+      url = "github:catppuccin/nix/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     plasma-manager = {
@@ -137,6 +137,13 @@
 
     # macOS hosts. nixpkgs-*-darwin is the same release as nixpkgs above but
     # gated on Darwin Hydra jobs, so the binary cache actually covers it.
+    #
+    # Held at 26.05 while Linux runs 26.11: no nixpkgs-26.11-darwin branch
+    # existed yet when Linux moved (2026-12-08), and nix-darwin refuses a
+    # nixpkgs from another release, so both stay on 26.05 together. The Mac
+    # still shares home-manager and catppuccin (26.11) with Linux -- one
+    # module version for every host beats writing shared modules against
+    # two. Bump these two together once nixpkgs-26.11-darwin exists.
     nixpkgs-darwin.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
     nix-darwin = {
       url = "github:nix-darwin/nix-darwin/nix-darwin-26.05";
@@ -418,12 +425,13 @@
           builtins.filter (a: !a.assertion) (config.assertions ++ hm.assertions)
         );
         # Everything below is forced except what reaches the IFD above:
-        # hm-session-vars.sh, ~/.zshenv (which sources it) and the fonts
+        # hm-session-vars.sh, ~/.zshenv and ~/.zprofile (which source it; the
+        # latter since Home Manager 26.11, for login shells) and the fonts
         # marker carry the palette or LS_COLORS, and these activation steps
         # and the per-user profile bundle the whole Home Manager generation.
         ifd = {
           hmPackages = ["hm-session-vars.sh"];
-          hmFiles = ["./.zshenv" "Library/Fonts/.home-manager-fonts-version"];
+          hmFiles = ["./.zshenv" "./.zprofile" "Library/Fonts/.home-manager-fonts-version"];
           hmActivation = ["checkFilesChanged" "copyApps" "onFilesChange"];
           etc = ["profiles/per-user/${user}"];
         };

@@ -92,7 +92,7 @@
       '';
     };
   };
-  aspellDicts = pkgs.aspellWithDicts (d: [d.en d.en-computers d.pl]);
+  aspellDicts = pkgs.aspellWithDicts (d: [d.en d.pl]);
 
   # weechat's spell.so links libaspell in-process, so it never runs the
   # aspellWithDicts wrapper script — it only reads aspell's compiled-in

@@ -49,7 +49,16 @@ in {
 
   config = lib.mkMerge [
     # Home Manager catppuccin
-    {home-manager.users.${primaryUsername}.catppuccin.flavor = cfg.flavor;}
+    {
+      home-manager.users.${primaryUsername}.catppuccin = {
+        inherit (cfg) flavor;
+        # Ports are switched on one by one in the modules that own each app.
+        # catppuccin/nix is turning `enable` into a global kill switch and
+        # `autoEnable` into "theme every app": pin the per-port behaviour.
+        enable = true;
+        autoEnable = false;
+      };
+    }
 
     # System-level catppuccin (plymouth, etc.) — the catppuccin NixOS module
     # has no nix-darwin counterpart.
@@ -64,6 +73,11 @@ in {
     }))
 
     (lib.optionalAttrs (!isDarwin) {
+      # Same per-port setup as the Home Manager side above.
+      catppuccin = {
+        enable = true;
+        autoEnable = false;
+      };
       catppuccin.plymouth = mkIf config.graphical.enable {
         enable = true;
         inherit (cfg) flavor;

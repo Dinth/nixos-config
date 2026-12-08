@@ -159,7 +159,10 @@ in {
         enable = true;
         accent = "dark";
       };
-      home.pointerCursor.size = 36;
+      home.pointerCursor = {
+        enable = true;
+        size = 36;
+      };
 
       programs.plasma = {
         enable = true;

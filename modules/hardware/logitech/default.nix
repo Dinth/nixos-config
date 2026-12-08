@@ -26,10 +26,8 @@ in {
       })
     ];
 
-    hardware.logitech = {
-      wireless.enable = true;
-      wireless.enableGraphical = true;
-    };
+    hardware.logitech.wireless.enable = true;
+    programs.solaar.enable = true;
 
     services.logiops = {
       enable = true;

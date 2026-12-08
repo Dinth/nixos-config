@@ -59,7 +59,7 @@
   extD = "${pkgs.mc}/libexec/mc/ext.d";
 
   openCmd =
-    if pkgs.stdenv.isDarwin
+    if pkgs.stdenv.hostPlatform.isDarwin
     then "open %d/%p"
     else "${lib.getExe' pkgs.util-linux "setsid"} -f ${lib.getExe' pkgs.xdg-utils "xdg-open"} %d/%p";
 

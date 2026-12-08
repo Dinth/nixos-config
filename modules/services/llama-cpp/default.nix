@@ -140,43 +140,41 @@ in {
               ++ map (feature: lib.cmakeBool "GGML_${feature}" true) cfg.cpuFeatures;
           });
 
-      host = "127.0.0.1";
-      inherit (cfg) port;
+      # llama-server's command line, one attribute per flag: the upstream
+      # module renders `name = value` as `--name value` and `true` as a bare
+      # `--name`. Set everything here directly -- the renamed-option aliases
+      # (modelsDir -> settings.models-dir) break evaluation, because `settings`
+      # is a plain `attrs` that never resolves the alias's priority wrapper.
+      settings = {
+        host = "127.0.0.1";
+        inherit (cfg) port;
 
-      # Router mode: llama-server lists every GGUF under this directory and
-      # loads them on demand, so SillyBunny's model dropdown can switch
-      # between them instead of the service being pinned to one file.
-      inherit (cfg) modelsDir;
+        # Router mode: llama-server lists every GGUF under this directory and
+        # loads them on demand, so SillyBunny's model dropdown can switch
+        # between them instead of the service being pinned to one file.
+        models-dir = toString cfg.modelsDir;
 
-      extraFlags = [
-        "-ngl"
-        "999" # offload every layer that fits; llama.cpp clamps to the model
-        # No -c here: context is per model, from the preset file (see
+        n-gpu-layers = 999; # offload every layer that fits; llama.cpp clamps to the model
+        # No ctx-size here: context is per model, from the preset file (see
         # contextSize), and a CLI flag would override it.
-        "--jinja" # honour the model's own chat template
+        jinja = true; # honour the model's own chat template
         # Flash attention is a prerequisite for quantising the KV cache, and
         # q8_0 K/V roughly halves it -- the difference between 8k and 32k of
         # context fitting next to the weights on a 12 GB card.
-        "-fa"
-        "on"
-        "-ctk"
-        "q8_0"
-        "-ctv"
-        "q8_0"
+        flash-attn = "on";
+        cache-type-k = "q8_0";
+        cache-type-v = "q8_0";
         # The card is shared with sd-server, so the router must not hoard it:
         # one model resident at a time (upstream default is 4, which on 12 GB
         # means a second model simply fails to load), and release the GPU after
         # five minutes of silence so image generation can have it.
-        "--models-max"
-        "1"
-        "--sleep-idle-seconds"
-        "300"
-        # Per-model overrides (context, --n-cpu-moe, samplers) keyed by model
+        models-max = 1;
+        sleep-idle-seconds = 300;
+        # Per-model overrides (context, n-cpu-moe, samplers) keyed by model
         # id. Passed as a path, not generated from an attrset, so which models
         # exist and how each is tuned stays runtime state in ~/Models.
-        "--models-preset"
-        (toString cfg.presetFile)
-      ];
+        models-preset = toString cfg.presetFile;
+      };
     };
 
     systemd.services.llama-cpp = {

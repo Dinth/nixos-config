@@ -213,12 +213,12 @@ in {
       });
     })
   ];
-  services.journald.extraConfig = ''
-    SystemMaxFileSize=200M
-    SystemMaxUse=2G
-    MaxFileSec=1day
-    MaxRetentionSec=7day
-  '';
+  services.journald.settings.Journal = {
+    SystemMaxFileSize = "200M";
+    SystemMaxUse = "2G";
+    MaxFileSec = "1day";
+    MaxRetentionSec = "7day";
+  };
   security = {
     audit = {
       enable = true;

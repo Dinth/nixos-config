@@ -17,7 +17,6 @@
   # EFI installs. The list form pointed at /dev/sda is the correct BIOS setup.
   boot.loader.grub.devices = ["/dev/sda"];
   boot.loader.grub.useOSProber = false;
-  boot.initrd.systemd.enable = true;
   boot.initrd.availableKernelModules = ["uhci_hcd" "ehci_pci" "ahci" "virtio_pci" "virtio_scsi" "sd_mod" "sr_mod"];
   boot.initrd.kernelModules = [];
   boot.kernelModules = [];
