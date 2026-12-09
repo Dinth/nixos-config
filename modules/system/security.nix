@@ -7,6 +7,14 @@
 }: let
   primaryUsername = config.primaryUser.name;
 
+  # Audit watch on the config repo (a flake setup: the real config lives in
+  # the user's checkout, not /etc/nixos). Kept out of security.audit.rules
+  # because the file loader (`auditctl -R`) is all-or-nothing, and a `dir=`
+  # watch on a directory that does not exist -- a host without the checkout,
+  # e.g. r230 -- fails with ENOENT and would take every later rule with it.
+  # audit-rules-nixos loads these afterwards as optional ExecStartPost lines.
+  repoWatchRules = map (arch: "-a always,exit -F arch=${arch} -S openat,openat2 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config") ["b64" "b32"];
+
   # ─── Shared AppArmor deny rules ──────────────────────────────────────
   # `deny` wins over `allow` when both match the same path, so these
   # blocks turn a permissive `/** rwlkmix,` allow into a blocklist.
@@ -193,7 +201,7 @@ in {
     # (both set for us by security.audit.{enable,backlogLimit}). Passing it
     # here got it logged as "Unknown kernel command line parameters" and
     # handed to userspace as an env var, leaving backlog_wait_time at its
-    # 60000 (60s) default. It is set at runtime by the rule loader below.
+    # 60000 (60s) default. It is set at runtime as the first audit rule below.
     tmp = {
       useTmpfs = true;
       tmpfsSize = "50%";
@@ -240,78 +248,87 @@ in {
       # audit records — holes in the log exactly when it matters most. 0 =
       # unlimited; overflow protection is backlogLimit plus the -f 1 below.
       rateLimit = 0;
-      rules = [
-        # ── Exclusions ────────────────────────────────────────────────
-        # Standalone record types that are pure volume here. These work:
-        # a post-fix `ausearch` over the log shows none of them landing.
-        "-a always,exclude -F msgtype=SERVICE_START"
-        "-a always,exclude -F msgtype=SERVICE_STOP"
-        "-a always,exclude -F msgtype=BPF"
-        # Docker generates these constantly (iptables/netfilter changes, network setup)
-        "-a always,exclude -F msgtype=NETFILTER_CFG"
-        "-a always,exclude -F msgtype=NETFILTER_PKT"
-        # PROCTITLE stays excluded: it is a hex-encoded copy of the command
-        # line attached to *every* syscall event, and for the execve rules
-        # below the EXECVE record already carries argv.
-        "-a always,exclude -F msgtype=PROCTITLE"
-        #
-        # PATH and CWD are deliberately NOT excluded. They used to be, which
-        # quietly defeated every file rule in this list: PATH is the ancillary
-        # record naming the file a syscall touched, and CWD resolves relative
-        # paths. Without them a `-F dir=`/`-F path=` rule still fires, but the
-        # resulting SYSCALL record says only "a write-open happened" with no
-        # filename — the one fact the rule exists to capture. They are the
-        # payload of a file watch, not overhead.
+      rules =
+        [
+          # Never let a full backlog block the syscall that generated the
+          # record: the 60000 (60 s) default would let a stalled auditd freeze
+          # userspace. auditctl takes it as a rules-file line; there is no
+          # kernel command-line equivalent (see the NOTE above boot.tmp).
+          "--backlog_wait_time 0"
 
-        # AppArmor configuration changes
-        "-a always,exit -F arch=b64 -S openat,openat2 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
+          # ── Exclusions ────────────────────────────────────────────────
+          # Standalone record types that are pure volume here. These work:
+          # a post-fix `ausearch` over the log shows none of them landing.
+          "-a always,exclude -F msgtype=SERVICE_START"
+          "-a always,exclude -F msgtype=SERVICE_STOP"
+          "-a always,exclude -F msgtype=BPF"
+          # Docker generates these constantly (iptables/netfilter changes, network setup)
+          "-a always,exclude -F msgtype=NETFILTER_CFG"
+          "-a always,exclude -F msgtype=NETFILTER_PKT"
+          # PROCTITLE stays excluded: it is a hex-encoded copy of the command
+          # line attached to *every* syscall event, and for the execve rules
+          # below the EXECVE record already carries argv.
+          "-a always,exclude -F msgtype=PROCTITLE"
+          #
+          # PATH and CWD are deliberately NOT excluded. They used to be, which
+          # quietly defeated every file rule in this list: PATH is the ancillary
+          # record naming the file a syscall touched, and CWD resolves relative
+          # paths. Without them a `-F dir=`/`-F path=` rule still fires, but the
+          # resulting SYSCALL record says only "a write-open happened" with no
+          # filename — the one fact the rule exists to capture. They are the
+          # payload of a file watch, not overhead.
 
-        # Kernel module loading
-        "-a always,exit -F arch=b64 -S init_module,finit_module -F key=module_insertion"
-        "-a always,exit -F arch=b32 -S init_module,finit_module -F key=module_insertion"
+          # AppArmor configuration changes
+          "-a always,exit -F arch=b64 -S openat,openat2 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
+          "-a always,exit -F arch=b32 -S openat,openat2 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
 
-        # Privilege escalation monitoring
-        "-a always,exit -F arch=b64 -S execve -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
-        "-a always,exit -F arch=b32 -S execve -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
+          # Kernel module loading
+          "-a always,exit -F arch=b64 -S init_module,finit_module -F key=module_insertion"
+          "-a always,exit -F arch=b32 -S init_module,finit_module -F key=module_insertion"
 
-        # NixOS configuration changes. This is a flake setup — the real config
-        # lives in the user's repo, so watch the repo path. /etc/nixos no longer
-        # exists (a stale unstable-channel flake lived there and got picked up
-        # by bare `nixos-rebuild`, which resolves it by default); watches on a
-        # missing directory never load, so keeping them would be dead config
-        # rather than a tripwire. The repo watch is a no-op on hosts where it
-        # isn't checked out (e.g. r230); the rule loader tolerates a failing
-        # watch per its `|| true` workaround below.
-        "-a always,exit -F arch=b64 -S openat,openat2 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config"
+          # Privilege escalation monitoring
+          "-a always,exit -F arch=b64 -S execve -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
+          "-a always,exit -F arch=b32 -S execve -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
 
-        # Identity files monitoring
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/passwd -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/passwd -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/group -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/group -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/shadow -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/shadow -F perm=wa -F key=identity"
+          # NixOS configuration changes: see repoWatchRules -- they are loaded
+          # separately, as optional rules, by audit-rules-nixos below.
 
-        # Privileged command execution
-        "-a always,exit -F arch=b64 -S execve -F path=/run/wrappers/bin/doas -F key=privileged"
-        "-a always,exit -F arch=b32 -S execve -F path=/run/wrappers/bin/doas -F key=privileged"
+          # Identity files monitoring
+          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/passwd -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/passwd -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/group -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/group -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/shadow -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/shadow -F perm=wa -F key=identity"
 
-        # Network configuration changes
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
+          # Privileged command execution. Watches the binary the setuid
+          # wrapper execs (security.wrappers.doas.source, a store path), not
+          # /run/wrappers/bin/doas: the rules load before /run/wrappers exists,
+          # so that path was rejected with ENOENT on every boot (and hidden by
+          # the old per-rule `|| true` loader), and each switch recreates the
+          # wrappers in a fresh /run/wrappers/wrappers.* dir, which would leave
+          # a path watch on the old one. Every doas run passes through this
+          # execve with euid 0, so nothing is lost.
+        ]
+        ++ lib.optionals config.security.doas.enable [
+          "-a always,exit -F arch=b64 -S execve -F path=${config.security.wrappers.doas.source} -F key=privileged"
+          "-a always,exit -F arch=b32 -S execve -F path=${config.security.wrappers.doas.source} -F key=privileged"
+        ]
+        ++ [
+          # Network configuration changes
+          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
+          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
+          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
+          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
 
-        # Privilege configuration changes
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
+          # Privilege configuration changes
+          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
+          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
 
-        # SSH configuration changes
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
-      ];
+          # SSH configuration changes
+          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
+          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
+        ];
     };
     auditd = {
       enable = true;
@@ -600,6 +617,12 @@ in {
       };
     };
     services = {
+      # Rules load with upstream's strict `auditctl -R` (#483085, AppArmor
+      # rejecting rules, was fixed upstream in 26.11), so a bad rule now fails
+      # the unit loudly instead of vanishing. Only the repo watch is optional:
+      # the leading `-` lets it fail where the checkout is absent.
+      audit-rules-nixos.serviceConfig.ExecStartPost =
+        map (rule: "-${lib.getExe' config.security.audit.package "auditctl"} ${rule}") repoWatchRules;
       # nixpkgs' apparmor module writes `profiledir = /var/cache/apparmor/logprof`
       # into logprof.conf, and the same module has apparmor.service create both
       # that directory and its parent via CacheDirectory=, with
@@ -698,29 +721,6 @@ in {
           ProtectClock = true;
         };
       };
-      # Workaround for https://github.com/NixOS/nixpkgs/issues/483085
-      # auditctl rejects some rules when AppArmor is enabled; load rule-by-rule
-      # and tolerate individual failures so one bad rule doesn't fail the unit.
-      audit-rules-nixos.serviceConfig.ExecStart = lib.mkForce [
-        ""
-        (pkgs.writeShellScript "load-audit-rules" ''
-          ${lib.getExe' pkgs.audit "auditctl"} -D
-          ${lib.getExe' pkgs.audit "auditctl"} -b ${toString config.security.audit.backlogLimit}
-          ${lib.getExe' pkgs.audit "auditctl"} -f 1
-          ${lib.getExe' pkgs.audit "auditctl"} -r ${toString config.security.audit.rateLimit}
-          # Never let a full backlog block the syscall that generated the
-          # record — a stalled auditd would otherwise freeze userspace for up
-          # to 60s. This is the runtime equivalent of the kernel parameter
-          # that does not exist (see boot.kernelParams above).
-          ${lib.getExe' pkgs.audit "auditctl"} --backlog_wait_time 0
-          ${lib.concatMapStringsSep "\n" (
-              rule: "${lib.getExe' pkgs.audit "auditctl"} ${rule} || true"
-            )
-            config.security.audit.rules}
-          ${lib.getExe' pkgs.audit "auditctl"} -e 1
-          exit 0
-        '')
-      ];
     };
     timers = {
       vulnix-scan = {
