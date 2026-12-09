@@ -400,12 +400,18 @@ in {
         };
 
         # Discord — bundles its own Electron at opt/Discord/.Discord-wrapped
+        #
+        # attach_disconnected: since 26.11 (1.0.168) nixpkgs runs Discord in a
+        # buildFHSEnv bwrap sandbox. Inside it the inherited stdin /dev/null and
+        # the D-Bus sockets are "disconnected paths" that /** never matches;
+        # node's startup fstat of fd 0 is then denied and Discord aborts
+        # (exit 134) before showing a window.
         "discord" = {
           state = "enforce";
           profile = ''
             abi <abi/4.0>,
             include <tunables/global>
-            /nix/store/*-discord-*/opt/Discord/.Discord-wrapped flags=(enforce) {
+            /nix/store/*-discord-*/opt/Discord/.Discord-wrapped flags=(enforce, attach_disconnected) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
