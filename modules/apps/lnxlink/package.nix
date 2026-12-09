@@ -52,7 +52,15 @@
 in
   python3Packages.buildPythonPackage {
     pname = "lnxlink";
-    version = src.shortRev or "dev";
+    # nixpkgs' git-snapshot form, <upstream>-unstable-<commit date>, both read
+    # off the input. Since 26.11 pythonMetadataCheckPhase rejects a version
+    # that is not PEP 440 unless it contains "unstable-" -- a bare short rev
+    # like "da5ad28" fails the build.
+    version = let
+      upstream = (builtins.fromTOML (builtins.readFile "${src}/pyproject.toml")).project.version;
+      d = src.lastModifiedDate or "19700101";
+      date = "${builtins.substring 0 4 d}-${builtins.substring 4 2 d}-${builtins.substring 6 2 d}";
+    in "${upstream}-unstable-${date}";
     pyproject = true;
 
     inherit src;
