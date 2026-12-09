@@ -135,18 +135,16 @@
       inputs.nixpkgs.follows = "wazuh-nixpkgs";
     };
 
-    # macOS hosts. nixpkgs-*-darwin is the same release as nixpkgs above but
-    # gated on Darwin Hydra jobs, so the binary cache actually covers it.
-    #
-    # Held at 26.05 while Linux runs 26.11: no nixpkgs-26.11-darwin branch
-    # existed yet when Linux moved (2026-12-08), and nix-darwin refuses a
-    # nixpkgs from another release, so both stay on 26.05 together. The Mac
-    # still shares home-manager and catppuccin (26.11) with Linux -- one
-    # module version for every host beats writing shared modules against
-    # two. Bump these two together once nixpkgs-26.11-darwin exists.
-    nixpkgs-darwin.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
+    # macOS hosts. Same release as nixpkgs above, but the nixpkgs-YY.MM
+    # channel rather than nixos-YY.MM: it is gated on the Darwin Hydra jobs
+    # too, so the binary cache covers the Mac. From 26.11 there is no separate
+    # nixpkgs-YY.MM-darwin branch any more; nix-darwin-26.11 itself builds on
+    # nixpkgs-26.11. nix-darwin refuses a nixpkgs from another release, so
+    # bump both together at each release (and the first-switch command in
+    # CLAUDE.md).
+    nixpkgs-darwin.url = "github:NixOS/nixpkgs/nixpkgs-26.11";
     nix-darwin = {
-      url = "github:nix-darwin/nix-darwin/nix-darwin-26.05";
+      url = "github:nix-darwin/nix-darwin/nix-darwin-26.11";
       inputs.nixpkgs.follows = "nixpkgs-darwin";
     };
     # Determinate Nix on macOS. The installer (.pkg, MDM-deployable) owns the
@@ -190,8 +188,7 @@
     };
     # Non-flake game sources (see the inputs). vcmiMods maps VCMI mod id ->
     # source tree, collected from every vcmi-mod-* input.
-    gamesOverlay = final: prev: {
-      openmw = final.callPackage ./modules/system/gaming/engines/openmw/package.nix {inherit (prev) openmw;};
+    gamesOverlay = final: _: {
       opentyrian2000-engaged = final.callPackage ./modules/system/gaming/engines/opentyrian/package.nix {src = opentyrian2000-engaged;};
       openswos = final.callPackage ./modules/system/gaming/engines/openswos/package.nix {src = openswos;};
       fallout2-ce = final.callPackage ./modules/system/gaming/engines/rpg/fallout2-ce.nix {src = fallout2-ce;};

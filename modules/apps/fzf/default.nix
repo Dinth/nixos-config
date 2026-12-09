@@ -17,9 +17,7 @@ in {
       programs.fzf = {
         enable = true;
         enableZshIntegration = true;
-        # On by default through home.shell, though no host runs nushell; on the
-        # Mac (nixpkgs 26.05) it also trips Home Manager 26.11's fzf >= 0.73
-        # assertion for the nushell integration.
+        # On by default through home.shell, though no host runs nushell.
         enableNushellIntegration = false;
         defaultCommand = "${getExe pkgs.fd} --type f --hidden -E .git -E node_modules -E __pycache__ -E .venv -E .env -E dist -E build -E .next -E .nuxt";
         defaultOptions = [
