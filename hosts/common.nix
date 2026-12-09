@@ -30,6 +30,15 @@ in {
   # busy fortnight can fill the ESP and fail a switch mid-write. No-op on the
   # GRUB server (r230). mkDefault so a host can override.
   boot.loader.systemd-boot.configurationLimit = mkDefault 15;
+  # Automatic Boot Assessment (26.11): a new generation gets 3 tries, and one
+  # that never gets blessed is skipped in favour of the previous generation
+  # on the next boot, with no menu interaction (timeout = 1 on both
+  # systemd-boot hosts). Blessing happens at boot-complete.target, which
+  # upstream orders right after sysinit.target, so this catches what makes a
+  # generation unbootable -- kernel, initrd/LUKS, root and /etc setup -- not
+  # a session that breaks later (that one still reaches a TTY). The safety
+  # net for experiments like userborn/etc overlay/nixos-init. No-op on GRUB.
+  boot.loader.systemd-boot.bootCounting.enable = mkDefault true;
 
   # Kernel: stable for servers, latest for desktops/tablets
   boot.kernelPackages = mkDefault (
