@@ -62,6 +62,17 @@ in {
         enable = true;
         control = "sufficient";
       };
+      # Same for polkit: KDE admin prompts (kauth) and 1Password's "unlock
+      # with system authentication" accept a key touch, with the password as
+      # the fallback. Only workable since 26.11: polkit now authenticates in
+      # the sandboxed polkit-agent-helper@ unit, and the polkit module opens
+      # its sandbox (hidraw access, read-only /home for ~/.config/Yubico)
+      # whenever this per-service switch is on -- before, it followed only
+      # the global security.pam.u2f.enable we keep off.
+      security.pam.services.polkit-1.u2f = {
+        enable = true;
+        control = "sufficient";
+      };
     }))
     # Yubico Authenticator on the Macs comes from Mosyle (Apps and Books).
     (mkIf (cfg.enable && config.graphical.enable && !isDarwin) {
