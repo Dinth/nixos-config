@@ -62,6 +62,11 @@ in
           trusted-public-keys = extraTrustedPublicKeys;
         };
       nix.optimise.automatic = true;
+      # /nix/var/log/nix/drvs only ever grows: by 2026-12 it held 41k logs
+      # (183 MB), 37k of them older than a month. Same window as the GC, so a
+      # log goes roughly when its generation does (by mtime, via
+      # systemd-tmpfiles-clean; reading a log does not keep it).
+      nix.buildLogRetention = gcOlderThan;
       nix.daemonCPUSchedPolicy = "idle";
       nix.daemonIOSchedClass = "idle";
       programs.nh = {
