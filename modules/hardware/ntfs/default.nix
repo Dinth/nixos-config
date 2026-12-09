@@ -1,6 +1,5 @@
 {
   config,
-  pkgs,
   lib,
   ...
 }: let
@@ -19,16 +18,19 @@ in {
     };
   };
   config = mkIf cfg.enable {
-    # Pulls pkgs.ntfs3g into system.fsPackages, which installs the
-    # /sbin/mount.ntfs helper that plain `mount`, fstab and udisks2 (Dolphin's
-    # removable-media mounting) all dispatch to for fsType "ntfs". Without a
-    # helper on PATH, mounting an NTFS volume fails outright — the in-kernel
-    # ntfs3 driver is built but nothing selects it for type "ntfs".
-    boot.supportedFilesystems.ntfs = true;
-
-    # ntfs3g also ships ntfsprogs: ntfsfix (clear the dirty flag Windows leaves
-    # behind after fast-startup/hibernate, which makes ntfs-3g refuse to mount
-    # read-write), mkntfs, ntfsresize, ntfsclone, ntfslabel, ntfsinfo.
-    environment.systemPackages = [pkgs.ntfs3g];
+    # ntfs-3g by name, not `supportedFilesystems.ntfs`: since 26.11, `ntfs`
+    # on a kernel >= 7.1 means the new in-kernel ntfs driver plus
+    # ntfsprogs-plus instead. That split the hosts (desktop on 7.x got the
+    # new stack, the Surface on 6.18 kept ntfs-3g), and the desktop ended up
+    # with both tool sets mixed in its PATH. Naming ntfs-3g keeps one stack
+    # everywhere until every host runs >= 7.1.
+    #
+    # This puts pkgs.ntfs3g in system.fsPackages (and so on PATH): the
+    # mount.ntfs helper that `mount`, fstab and udisks2 (Dolphin's
+    # removable-media mounting) dispatch to for fsType "ntfs", plus ntfsprogs
+    # -- ntfsfix (clears the dirty flag Windows leaves after
+    # fast-startup/hibernate, which makes ntfs-3g refuse a read-write mount),
+    # mkntfs, ntfsresize, ntfsclone, ntfslabel, ntfsinfo.
+    boot.supportedFilesystems.ntfs-3g = true;
   };
 }
