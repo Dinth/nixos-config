@@ -146,7 +146,15 @@ in {
     kernel.sysctl = {
       "kernel.kptr_restrict" = 2;
       "kernel.dmesg_restrict" = 1;
-      "kernel.yama.ptrace_scope" = 2;
+      # 1 (the kernel default), not 2. Level 1 still stops a same-uid process
+      # from attaching to anything that isn't its own descendant (browser,
+      # ssh-agent, gpg-agent, KWallet). Level 2 makes ptrace CAP_SYS_PTRACE-only
+      # and ignores PR_SET_PTRACER, which Wine relies on: every Wine process
+      # names wineserver as its tracer, and wineserver needs /proc/<pid>/mem and
+      # PTRACE_ATTACH on them. Under 2, Proton games can die within a second
+      # (Space Marine MCE from EGS via Lutris). It also breaks gdb, strace -p
+      # and DrKonqi backtraces.
+      "kernel.yama.ptrace_scope" = 1;
       "net.ipv4.conf.all.log_martians" = 1;
       "net.ipv4.icmp_echo_ignore_broadcasts" = 1;
       "kernel.unprivileged_bpf_disabled" = 1;
