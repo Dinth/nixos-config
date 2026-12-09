@@ -70,5 +70,31 @@
     (lib.optionalAttrs (!isDarwin) {
       users.users.${config.primaryUser.name}.uid = lib.mkDefault config.primaryUser.uid;
     })
+    # Declarative password hashes, the first step towards an impermanent
+    # system: /etc/shadow must become reproducible from the config. Each
+    # account picks up its hash from the ragenix secret `password-<user>`
+    # once secrets/deployment.nix declares it; until then nothing changes.
+    #
+    # While users.mutableUsers is true (the default) this is still inert for
+    # accounts that already exist: update-users-groups keeps their current
+    # /etc/shadow hash and only uses the file when creating an account. It
+    # takes effect with mutableUsers = false, where every account gets its
+    # declared hash and any account without one -- root included, which
+    # would also mean no emergency shell -- is locked. So declare both
+    # secrets before flipping that.
+    #
+    # agenix decrypts before the `users` activation step (users.deps =
+    # agenixInstall). Under userborn it runs as agenix-install-secrets
+    # instead, ordered only before systemd-sysusers.service, so userborn has
+    # to be ordered after it explicitly or it can read the file too early.
+    (lib.optionalAttrs (!isDarwin) {
+      users.users = lib.genAttrs [config.primaryUser.name "root"] (user: {
+        hashedPasswordFile = lib.mkIf (config.age.secrets ? "password-${user}") config.age.secrets."password-${user}".path;
+      });
+      systemd.services.userborn = lib.mkIf config.services.userborn.enable {
+        after = ["agenix-install-secrets.service"];
+        wants = ["agenix-install-secrets.service"];
+      };
+    })
   ];
 }
