@@ -51,7 +51,29 @@ in {
   # core observed on the desktop) for telemetry nothing here consumes. Scoped
   # to workstations: servers run the stable 6.12 kernel without DAMON_STAT,
   # where the unknown param would only log a boot-time notice.
-  boot.kernelParams = lib.optionals (machineType != "server") ["damon_stat.enabled=0"];
+  boot.kernelParams =
+    lib.optionals (machineType != "server") ["damon_stat.enabled=0"]
+    # Let the boot-time fsck actually repair. systemd-fsck defaults to
+    # fsck.repair=preen (`fsck -a`), which fixes only trivial damage; real
+    # damage after a hard reset -- the desktop's suspend freezes -- makes it
+    # exit 4 and drops the boot into emergency mode, where the only fix was
+    # booting a USB stick to run e2fsck by hand. `yes` runs `fsck -y`: the
+    # same repair, unattended. It can move damaged files to lost+found, which
+    # the manual run did too; an unbootable machine is the alternative.
+    # Covers root (checked in the initrd) and every later fsck'd mount.
+    ++ ["fsck.repair=yes"];
+  # Emergency shell in the systemd initrd (the only stage 1 since 26.11).
+  # With the default `false` the initrd's /etc/shadow is `root:*`, so when
+  # something does fail there -- an fsck that cannot finish, a LUKS or root
+  # mount problem -- sulogin answers "root account is locked" and the boot
+  # is stuck with no shell at all. `true` opens it without a password. That
+  # adds nothing a person at the console cannot already do: the ESP and
+  # initrd are unencrypted and unsigned (no Secure Boot), and the
+  # systemd-boot editor is on. Root stays protected by LUKS, which is only
+  # unlocked once you have typed the passphrase at that same console.
+  # After the initrd, emergency mode uses root's password from /etc/shadow
+  # instead (systemd.enableEmergencyMode).
+  boot.initrd.systemd.emergencyAccess = mkDefault true;
   # boot.tmp is fully configured in modules/system/security.nix (with tmpfsSize).
   services.fwupd.enable = true;
   # Userspace OOM-prevention daemon — workstations only. Its value is keeping
