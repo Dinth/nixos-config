@@ -79,42 +79,6 @@ in {
         Which of them exist, and how each is tuned, stays in the preset file.
       '';
     };
-
-    cpuFeatures = mkOption {
-      type = lib.types.listOf (lib.types.enum [
-        "SSE42"
-        "AVX"
-        "AVX_VNNI"
-        "AVX2"
-        "BMI2"
-        "FMA"
-        "F16C"
-        "AVX512"
-        "AVX512_VBMI"
-        "AVX512_VNNI"
-        "AVX512_BF16"
-        "AMX_TILE"
-        "AMX_INT8"
-        "AMX_BF16"
-      ]);
-      default = [];
-      example = ["SSE42" "AVX" "AVX2" "BMI2" "FMA" "F16C"];
-      description = ''
-        x86 instruction sets compiled into ggml's CPU backend, which runs
-        everything not on the GPU -- notably MoE experts kept in RAM with
-        n-cpu-moe. Each entry becomes -DGGML_<name>=ON.
-
-        Needed because the nixpkgs build has none: Nix sets SOURCE_DATE_EPOCH,
-        ggml then defaults GGML_NATIVE off, and with native off it defaults
-        every instruction-set option off too (INS_ENB), so the CPU backend is
-        baseline SSE2 -- no AVX/FMA anywhere in libggml-cpu.so.
-
-        Host-specific: listing anything the CPU lacks makes llama-server die
-        with SIGILL, so set it per host from /proc/cpuinfo. Empty keeps the
-        stock package (which comes from the binary cache); non-empty is a
-        local build on every llama.cpp bump.
-      '';
-    };
   };
 
   config = mkIf cfg.enable {
@@ -126,19 +90,12 @@ in {
       # along. The Vulkan backend rides the RADV driver amd_gpu.nix already
       # installs and performs comparably on RDNA2.
       #
-      # The plain Vulkan variant comes off cache.nixos.org (verified on build
-      # 9190); with cpuFeatures set it is always a local shaderc + C++ build.
-      package = let
-        vulkan = pkgs.llama-cpp.override {vulkanSupport = true;};
-      in
-        if cfg.cpuFeatures == []
-        then vulkan
-        else
-          vulkan.overrideAttrs (old: {
-            cmakeFlags =
-              old.cmakeFlags
-              ++ map (feature: lib.cmakeBool "GGML_${feature}" true) cfg.cpuFeatures;
-          });
+      # The stock Vulkan build, straight from cache.nixos.org. Since 26.11 it
+      # carries every x86 CPU variant of ggml's CPU backend
+      # (GGML_CPU_ALL_VARIANTS + GGML_BACKEND_DL) and loads the best one at
+      # startup -- the haswell (AVX2/FMA/F16C/BMI2) variant on this Zen 3 -- so
+      # nothing has to be compiled in for the MoE experts kept in RAM.
+      package = pkgs.llama-cpp.override {vulkanSupport = true;};
 
       # llama-server's command line, one attribute per flag: the upstream
       # module renders `name = value` as `--name value` and `true` as a bare
