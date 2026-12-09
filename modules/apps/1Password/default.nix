@@ -61,6 +61,23 @@ in {
       environment.etc."chromium/native-messaging-hosts/com.1password.1password.json".text = nmhManifest;
 
       home-manager.users.${primaryUsername} = {
+        # 1Password 8.12 (Electron) registers its global shortcuts through the
+        # XDG GlobalShortcuts portal. KDE files them in kglobalshortcutsrc
+        # under the app id (the com.onepassword.OnePassword scope), and it
+        # only shows the "Global Shortcuts Requested" dialog for action ids
+        # that are missing there. plasma-manager rewrites that file on every
+        # switch (overrideConfig), so whatever you approve in the dialog would
+        # be lost. Declaring the ids here means the dialog never appears. The
+        # ids are the ones 1Password sends: xdg-desktop-portal-kde logs them as
+        # "BindShortcuts ... shortcuts:" in the user journal. If 1Password
+        # changes them, the dialog comes back; copy the new ids from there.
+        programs.plasma.shortcuts."com.onepassword.OnePassword" = mkIf (config.kde.enable or false) {
+          # Quick Access
+          "F0F888EECA6B38A4A243835587B1BDBB-Ctrl+Shift+Space" = "Ctrl+Shift+Space";
+          # 1Password requests this second action with no key; keep it unbound
+          "6D038E779C7E8895C45B4B2CE5546DF1-" = [];
+        };
+
         # Exec by name, not ${pkgs._1password-gui}: programs._1password-gui
         # installs `package.override { polkitPolicyOwners = ...; }`, a
         # different store path, and that override isn't exposed as an option.
