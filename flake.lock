@@ -203,11 +203,11 @@
     "fallout2-ce": {
       "flake": false,
       "locked": {
-        "lastModified": 1796195822,
-        "narHash": "sha256-EbEw3PJAEsBHxkk64mx3CZNO4vKbE16b9I3IJ0QbgnE=",
+        "lastModified": 1796797430,
+        "narHash": "sha256-l7i5MKwtDmg94jvU+MkSHNZVGBbhW14B+2Vg65I2IMU=",
         "owner": "fallout2-ce",
         "repo": "fallout2-ce",
-        "rev": "cf0693a9789752934aedbc231721cec3a91a385f",
+        "rev": "f1e4e274b76c36d8bcd42ee2d619f2e8654d6696",
         "type": "github"
       },
       "original": {
@@ -339,11 +339,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796531802,
-        "narHash": "sha256-+nReW9+RcOIYXKHUa+m5IqMbUGK+EZjpd1BUzhmW5b4=",
+        "lastModified": 1796789813,
+        "narHash": "sha256-xM7h7yqLkcKaEeRxS8BCQp1h+CJFV/e7UpSgYVuA8jc=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "5c6bfac978daf0f4a5654229381c03e61343229e",
+        "rev": "2020811f261f0a8257e5da64fcff740fb11e6b2e",
         "type": "github"
       },
       "original": {
@@ -363,11 +363,11 @@
         "systems": "systems_2"
       },
       "locked": {
-        "lastModified": 1796462093,
-        "narHash": "sha256-2Y7ZSKiwyNrK1HJtSQx3KmEa4Z5Os/JBnI2UbyefsLc=",
+        "lastModified": 1796795929,
+        "narHash": "sha256-TkoM3My5WkdKHjQvUEWhz1GhwBC2/dw65VcXdntvxNU=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "f13fb60be805d5039c7d70e0b8333e2ca540d802",
+        "rev": "8b86ebd164d983bb3355bbe9f109e807a741d528",
         "type": "github"
       },
       "original": {
@@ -379,11 +379,11 @@
     "lnxlink": {
       "flake": false,
       "locked": {
-        "lastModified": 1796242465,
-        "narHash": "sha256-FO27lyiRRSDIJlZgc4bQ6oooaQcM4uTjw70VelwHYXI=",
+        "lastModified": 1796578065,
+        "narHash": "sha256-XgRJUJ+f5WLtzNjn6gHn40LaD4Q8JukBdJ1lclFFUio=",
         "owner": "bkbilly",
         "repo": "lnxlink",
-        "rev": "da5ad28d5fd76508378f28ac3f49f90e979201a8",
+        "rev": "919575c38c6464c4b739d58040b922b23797c0fe",
         "type": "github"
       },
       "original": {
@@ -442,11 +442,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796022594,
-        "narHash": "sha256-Qe8pt4CGwko+PM9q69RPUXo2SzxUH7IRA0hUMj6rzn4=",
+        "lastModified": 1796554698,
+        "narHash": "sha256-HD+gzu9E9NDrh3T5CaZiCwP5JRKhu3PpNLgGcw9EtDk=",
         "owner": "nix-community",
         "repo": "nix-index-database",
-        "rev": "dc814325a5da6712f1eaa5f99cfa5f9ce4aa3cb5",
+        "rev": "8b44a868d76dad6f757029e918541b3803a3539d",
         "type": "github"
       },
       "original": {
@@ -462,11 +462,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796139414,
-        "narHash": "sha256-StunNPOxevK93m78TUXd9/29ICxojoQiyM+wOK4g+wo=",
+        "lastModified": 1796585350,
+        "narHash": "sha256-Dk0+iKrFuEIWe8OwbFun2M5pZ5+ddsqcqAa0bO6/alk=",
         "owner": "nixos",
         "repo": "nixos-hardware",
-        "rev": "274a526859231d19c0de183ffb3b97857461b6c8",
+        "rev": "14eac95b1e36fede3d2c7e4f4c659b2ceb5307c1",
         "type": "github"
       },
       "original": {
@@ -508,11 +508,11 @@
     },
     "nixpkgs-darwin": {
       "locked": {
-        "lastModified": 1796404959,
-        "narHash": "sha256-4vFR/5eh3tkfZ1wRYO2HZ454J9xQa7xOQotP1kAmaNE=",
+        "lastModified": 1796714674,
+        "narHash": "sha256-h+vr8Vhtn4Zk/pJbln0QxJM0mC9/tpxfCxTVMQU4VRQ=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "bae77288b2cb767b2275f65a62cf4c66fda77024",
+        "rev": "bdf5aa134c59fc0bf781b70d88918b7e6802e7f5",
         "type": "github"
       },
       "original": {
@@ -591,10 +591,10 @@
     "openswos": {
       "flake": false,
       "locked": {
-        "lastModified": 1796443064,
-        "narHash": "sha256-jGEADBYrqdxHeBK0uWT55YG619iVGs2kBtHHm0GKPI0=",
+        "lastModified": 1796673064,
+        "narHash": "sha256-ddp2TCZrqTUUtvyx5YlLhhNq0KFeKapPZw0i16RwH88=",
         "ref": "refs/heads/main",
-        "rev": "d7ef27f6d61c365c010396c29cf80d4becb573f4",
+        "rev": "aa2d9ae98333b7b921a6dc78b5d2eadb176851be",
         "shallow": true,
         "submodules": true,
         "type": "git",
