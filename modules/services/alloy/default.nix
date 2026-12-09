@@ -206,5 +206,40 @@ in {
     # that list rather than replacing it.
     systemd.services.alloy.serviceConfig.SupplementaryGroups =
       lib.optionals (dockerLogs && unixSocket) ["docker"];
+
+    # Self-heal the read offsets. They are runtime state under the
+    # StateDirectory, which no rebuild touches, and alloy refuses to start on
+    # a positions file it cannot read or parse -- it crash-loops instead. On
+    # 2026-12-09, after a hard reset, the journal source's positions.yml came
+    # back as a hard link to a journald file (root-owned binary), and alloy
+    # was down for 8 h until it was deleted by hand. The offsets are
+    # disposable: without them a source re-reads up to its max_age, and Loki
+    # drops lines it already has. So before each start, drop any positions
+    # file that is not a plain, single-link, alloy-writable text file.
+    # Runs as alloy's own dynamic user in its WorkingDirectory (the state
+    # dir); unlinking only needs write access to the directory, which alloy
+    # owns, and for a hard link it removes alloy's name only.
+    systemd.services.alloy.serviceConfig.ExecStartPre = [
+      (pkgs.writeShellScript "alloy-check-positions" ''
+        set -euo pipefail
+        shopt -s nullglob
+        # discard: remove one positions file alloy cannot use, logging why
+        discard() {
+          echo "alloy: discarding $1 ($2); this source re-reads up to its max_age" >&2
+          rm -f -- "$1"
+        }
+        for f in data-alloy/*/positions.yml; do
+          if [ -L "$f" ] || [ ! -f "$f" ]; then
+            discard "$f" "not a regular file"
+          elif [ "$(stat -c %h "$f")" -ne 1 ]; then
+            discard "$f" "$(stat -c %h "$f") hard links, so not alloy's own file"
+          elif [ ! -r "$f" ] || [ ! -w "$f" ]; then
+            discard "$f" "not readable and writable by alloy"
+          elif LC_ALL=C grep -q '[^[:print:][:space:]]' "$f"; then
+            discard "$f" "binary data, not YAML"
+          fi
+        done
+      '')
+    ];
   };
 }
