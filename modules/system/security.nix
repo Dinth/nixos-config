@@ -99,6 +99,15 @@
   # The permissive allow base. Anything not explicitly denied above is
   # allowed: full filesystem, network, capabilities, IPC, mounts.
   # Profiles using this become "blocklist" rather than "allowlist".
+  #
+  # Every profile using it also carries the mediate_deleted flag. Qt (and
+  # glibc tooling) writes files as an unnamed O_TMPFILE and then linkat()s
+  # it into place; without the flag AppArmor cannot name the unlinked
+  # source ("Failed name lookup - deleted entry"), so /** never matches and
+  # the link is denied. Children inherit the profile via ix, so a link
+  # clicked in Discord ran kde-open under it, which could neither write its
+  # ksycoca cache nor create its KIO worker socket ("Can not create a socket
+  # for launching a KIO worker for protocol 'https'").
   apparmorPermissiveBase = ''
     /** rwlkmix,
     / rwlkmix,
@@ -389,7 +398,7 @@ in {
           profile = ''
             abi <abi/4.0>,
             include <tunables/global>
-            /nix/store/*-google-chrome-*/share/google/chrome/chrome flags=(enforce) {
+            /nix/store/*-google-chrome-*/share/google/chrome/chrome flags=(enforce, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {
               readableSecrets = ["chrome-enrolment"];
@@ -407,7 +416,7 @@ in {
           profile = ''
             abi <abi/4.0>,
             include <tunables/global>
-            /nix/store/*-electron-unwrapped-*/libexec/electron/electron flags=(enforce) {
+            /nix/store/*-electron-unwrapped-*/libexec/electron/electron flags=(enforce, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
@@ -428,7 +437,7 @@ in {
           profile = ''
             abi <abi/4.0>,
             include <tunables/global>
-            /nix/store/*-discord-*/opt/Discord/.Discord-wrapped flags=(enforce, attach_disconnected) {
+            /nix/store/*-discord-*/opt/Discord/.Discord-wrapped flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
@@ -458,49 +467,49 @@ in {
             abi <abi/4.0>,
             include <tunables/global>
 
-            profile games-steam /nix/store/*-steam-*/bin/steam flags=(enforce, attach_disconnected) {
+            profile games-steam /nix/store/*-steam-*/bin/steam flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
-            profile games-lutris /nix/store/*-lutris-*/bin/lutris flags=(enforce, attach_disconnected) {
+            profile games-lutris /nix/store/*-lutris-*/bin/lutris flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
-            profile games-wine /nix/store/*-wine-*/bin/wine flags=(enforce, attach_disconnected) {
+            profile games-wine /nix/store/*-wine-*/bin/wine flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
-            profile games-wine64 /nix/store/*-wine-*/bin/wine64 flags=(enforce, attach_disconnected) {
+            profile games-wine64 /nix/store/*-wine-*/bin/wine64 flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
-            profile games-wineserver /nix/store/*-wine-*/bin/wineserver flags=(enforce, attach_disconnected) {
+            profile games-wineserver /nix/store/*-wine-*/bin/wineserver flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
-            profile games-gamescope /nix/store/*-gamescope-*/bin/gamescope flags=(enforce, attach_disconnected) {
+            profile games-gamescope /nix/store/*-gamescope-*/bin/gamescope flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
-            profile games-heroic /nix/store/*-heroic-unwrapped-*/bin/heroic flags=(enforce, attach_disconnected) {
+            profile games-heroic /nix/store/*-heroic-unwrapped-*/bin/heroic flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {}}
               ${apparmorDenyOtherBrowsers}
