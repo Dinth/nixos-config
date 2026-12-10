@@ -393,12 +393,18 @@ in {
         # unconfined. Interpolating it also pulled that unused 1.5 GiB Chrome
         # closure into every host, headless r230 included. Matches the ELF the
         # wrapper scripts exec; its children inherit via `ix`.
+        #
+        # attach_disconnected: Chrome's network service runs in its own mount
+        # namespace, where the nscd socket it opens for host lookups is a
+        # "disconnected path" (run/nscd/socket, no leading /) that /** never
+        # matches. Without the flag those lookups were denied and WebRTC logged
+        # "Failed to resolve address for stun.l.google.com, errorcode -105".
         "google-chrome" = lib.mkIf config.graphical.enable {
           state = "enforce";
           profile = ''
             abi <abi/4.0>,
             include <tunables/global>
-            /nix/store/*-google-chrome-*/share/google/chrome/chrome flags=(enforce, mediate_deleted) {
+            /nix/store/*-google-chrome-*/share/google/chrome/chrome flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
               ${apparmorDenySecrets {
               readableSecrets = ["chrome-enrolment"];
