@@ -16,11 +16,11 @@
   komodo-periphery-pkg = pkgs.stdenv.mkDerivation rec {
     pname = "komodo-periphery";
     # Keep in step with the komodo-core image on omv (10.10.1.13).
-    version = "2.3.3";
+    version = "2.4.0";
 
     src = pkgs.fetchurl {
       url = "https://github.com/moghtech/komodo/releases/download/v${version}/periphery-x86_64";
-      hash = "sha256-QLePN3YmeZr62DMSRqUB8HfU68+22QlolM9Vtk9tzxM=";
+      hash = "sha256-/zbL+DEM2ySXxXGJ6qRFs4MKCoJYCIHEHXSwN6S682k=";
     };
 
     dontUnpack = true;
@@ -107,6 +107,12 @@ in {
       environment = {
         DOCKER_HOST = "unix:///run/docker.sock";
         DOCKER_CONFIG = "${dockerConfig}";
+        # buildx keeps its state in $DOCKER_CONFIG/buildx by default, which is
+        # the read-only store path above. Komodo's image update check runs
+        # `docker buildx imagetools inspect`, so every check failed with
+        # "mkdir /nix/store/...-docker-config-with-compose/buildx: read-only
+        # file system" and auto update never ran for the stacks on this host.
+        BUILDX_CONFIG = "/var/lib/komodo/buildx";
       };
 
       serviceConfig = {
@@ -114,7 +120,7 @@ in {
         ExecStart = "${komodo-periphery-pkg}/bin/periphery --config-path ${configFile}";
         Restart = "on-failure";
         RestartSec = "10s";
-        StateDirectory = "komodo komodo/stacks komodo/repos komodo/builds";
+        StateDirectory = "komodo komodo/stacks komodo/repos komodo/builds komodo/buildx";
         WorkingDirectory = "/var/lib/komodo";
 
         # Modest hardening. Kept compatible with docker-socket access and
