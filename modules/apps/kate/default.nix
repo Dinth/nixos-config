@@ -73,6 +73,10 @@
       };
     };
   };
+  # Every server Kate is given. Both the server list and the list of command
+  # lines Kate may start without asking are built from this, so a server
+  # added above cannot end up in one and not the other.
+  allLSPServers = customLSPServers // ltexLSPServer;
 in {
   config = mkIf cfg.enable {
     home-manager.users.${primaryUsername} = {
@@ -113,7 +117,7 @@ in {
           tabWidth = 2;
         };
         lsp = {
-          customServers = customLSPServers // ltexLSPServer;
+          customServers = allLSPServers;
         };
       };
       xdg = {
@@ -339,7 +343,7 @@ in {
         "lspclient" = {
           "AllowedServerCommandLines" = lib.strings.concatStringsSep "," (
             map (s: lib.strings.concatStringsSep " " s.command)
-            (lib.attrValues customLSPServers)
+            (lib.attrValues allLSPServers)
           );
           "AutoHover" = true;
           "AutoImport" = true;
