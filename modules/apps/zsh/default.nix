@@ -104,6 +104,10 @@ in {
           zstyle ':fzf-tab:*' use-fzf-default-opts yes
           zstyle ':fzf-tab:*' switch-group '<' '>'
           zstyle ':fzf-tab:complete:(cd|z):*' fzf-preview '${getExe pkgs.eza} -1 --color=always --icons=auto --group-directories-first $realpath'
+          # File arguments of the everyday file commands: a directory is
+          # listed, a file is shown by bat. Limited to "argument-*" so that
+          # completing an option (ls -<Tab>) does not open an empty preview.
+          zstyle ':fzf-tab:complete:(bat|cat|less|nvim|vim|vi|mcedit|ls|eza|cp|mv|rm|ln|chmod|chown|diff|difft):argument-*' fzf-preview '[[ -d $realpath ]] && ${getExe pkgs.eza} -1 --color=always --icons=auto --group-directories-first $realpath || ${getExe pkgs.bat} --color=always --style=numbers --line-range=:200 $realpath 2>/dev/null'
 
           autoload -Uz compinit
 
