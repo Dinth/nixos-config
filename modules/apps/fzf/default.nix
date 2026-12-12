@@ -41,7 +41,7 @@ in {
         changeDirWidgetCommand = "${fdSearch} --type d";
         changeDirWidgetOptions = [
           "--height 70%"
-          "--preview '${getExe pkgs.eza} --tree --level=2 --color=always --icons=auto --group-directories-first {} | head -200'"
+          "--preview '${getExe pkgs.eza} --tree --level=2 --color=always --icons=always --group-directories-first {} | head -200'"
         ];
       };
     };
