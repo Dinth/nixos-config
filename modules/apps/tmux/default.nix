@@ -2,9 +2,16 @@
 # Start a long job in one (`tmux`), detach with Ctrl-b d, and pick it up
 # later, from any machine, with `tmux attach`. Windows and split panes come
 # with it. The prefix stays Ctrl-b, which neither mc nor neovim needs.
+#
+# On the server an interactive SSH login goes straight into the "main"
+# session (see the zsh snippet at the bottom), and sessions are saved every
+# 15 minutes and restored when tmux next starts, so they also outlive a
+# reboot.
 {
   config,
   lib,
+  pkgs,
+  machineType ? "",
   ...
 }: let
   inherit (lib) mkIf;
@@ -24,6 +31,22 @@ in {
         baseIndex = 1;
         clock24 = true;
         focusEvents = true;
+        # resurrect saves and restores windows, panes, their directories and
+        # a short list of programs (nvim, less, man, ...); continuum runs
+        # the save every 15 minutes and the restore when the tmux server
+        # starts. mkAfter because continuum does its saving from a hook it
+        # appends to status-right when it loads, so it has to load after the
+        # catppuccin theme, which sets the status line.
+        plugins = lib.mkAfter (with pkgs.tmuxPlugins; [
+          resurrect
+          {
+            plugin = continuum;
+            extraConfig = ''
+              set -g @continuum-restore 'on'
+              set -g @continuum-save-interval '15'
+            '';
+          }
+        ]);
         extraConfig = ''
           # True colour through to the outer terminal.
           set -ag terminal-overrides ",*:RGB"
@@ -36,8 +59,36 @@ in {
           bind c new-window -c "#{pane_current_path}"
           bind '"' split-window -v -c "#{pane_current_path}"
           bind % split-window -h -c "#{pane_current_path}"
+          # vi keys in copy mode (prefix [): v starts a selection, Ctrl-v
+          # switches it to a rectangle, y copies and leaves. Set here rather
+          # than with keyMode = "vi", which would also put the tmux command
+          # prompt on vi keys.
+          setw -g mode-keys vi
+          bind -T copy-mode-vi v send-keys -X begin-selection
+          bind -T copy-mode-vi C-v send-keys -X rectangle-toggle
+          bind -T copy-mode-vi y send-keys -X copy-selection-and-cancel
+          # Pass modified keys such as Shift+Enter through to programs that
+          # ask for them; without this Claude Code inside tmux sees a plain
+          # Enter and submits instead of starting a new line. Takes effect
+          # after detaching and attaching again.
+          set -s extended-keys on
+          set -as terminal-features 'xterm*:extkeys'
         '';
       };
+
+      # Server only: an interactive SSH login attaches to the "main" session,
+      # creating it if needed, so work survives a dropped connection without
+      # having to remember to start tmux. Detaching (Ctrl-b d) or closing the
+      # last window ends the SSH connection; if tmux fails to start, the
+      # plain shell stays. `ssh host command`, scp and rsync never read
+      # .zshrc and are not affected. To get a plain shell once:
+      # `ssh -t host bash`; to switch this off for good on a host:
+      # `touch ~/.no-tmux`.
+      programs.zsh.initContent = mkIf (machineType == "server") (lib.mkBefore ''
+        if [[ -n "$SSH_CONNECTION" && -z "$TMUX" && -z "$MC_SID" && -t 0 && "$TERM" != dumb && ! -e "$HOME/.no-tmux" ]]; then
+          ${lib.getExe pkgs.tmux} new-session -A -s main && exit
+        fi
+      '');
     };
   };
 }
