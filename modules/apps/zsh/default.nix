@@ -163,15 +163,26 @@ in {
                 z "$@"
               fi
             }
+            # Pick a zoxide directory and go there; any words given narrow the
+            # list first. `zoxide query --interactive` runs fzf itself and
+            # prints the pick, so nothing is piped into a second fzf.
             function cdi() {
               local dir
-              dir=$(zoxide query -i -- "\''${1:-}" | fzf --height=20 --border --ansi) && cd "$dir"
+              dir=$(zoxide query --interactive -- "$@") && builtin cd -- "$dir"
             }
             function cdq() {
               zoxide query --list -- "$@"
             }
-            zle -N cdi
-            bindkey '^Z' cdi
+            # Ctrl+Z: the same picker from the prompt. A widget does not
+            # redraw the prompt by itself, so without reset-prompt it would
+            # keep showing the old directory (also after cancelling, when
+            # fzf has drawn over it).
+            function _cdi_widget() {
+              cdi
+              zle reset-prompt
+            }
+            zle -N _cdi_widget
+            bindkey '^Z' _cdi_widget
           ''}
 
           # Hint-once wrappers — keep the canonical command working
