@@ -16,20 +16,11 @@ in {
     };
   };
   config = mkIf cfg.enable {
-    # solaar 1.1.19's desktop-notification tests spawn a D-Bus session, which
-    # needs /etc/machine-id — absent in the build sandbox.
-    nixpkgs.overlays = [
-      (_: prev: {
-        solaar = prev.solaar.overridePythonAttrs (old: {
-          disabledTests = (old.disabledTests or []) ++ ["test_show"];
-        });
-      })
-    ];
-
-    hardware.logitech = {
-      wireless.enable = true;
-      wireless.enableGraphical = true;
-    };
+    # Receiver udev rules and ltunify (pairing from the command line). The
+    # Solaar GUI (wireless.enableGraphical) is left out on purpose: while it
+    # runs it pushes its own saved settings to the mouse, over the ones logid
+    # applies below.
+    hardware.logitech.wireless.enable = true;
 
     services.logiops = {
       enable = true;
