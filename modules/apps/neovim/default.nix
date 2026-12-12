@@ -7,6 +7,55 @@
   inherit (lib) mkIf;
   cfg = config.cli;
   primaryUsername = config.primaryUser.name;
+
+  # Language servers for neovim's built-in LSP client, in the shape
+  # vim.lsp.config() takes. Referenced by store path, so each one listed is
+  # installed on every host this applies to: nix, shell and YAML everywhere
+  # (what gets edited over SSH on the server), the rest only where Kate
+  # already pulls the very same packages in (modules/apps/kate), so they
+  # cost nothing extra there.
+  lspServers =
+    {
+      nil_ls = {
+        cmd = ["${pkgs.nil}/bin/nil"];
+        filetypes = ["nix"];
+        root_markers = ["flake.nix" ".git"];
+        # alejandra, as in Kate and the flake's `nix fmt`.
+        settings.nil.formatting.command = ["${lib.getExe pkgs.alejandra}" "-q" "-"];
+      };
+      bashls = {
+        cmd = ["${pkgs.bash-language-server}/bin/bash-language-server" "start"];
+        filetypes = ["sh" "bash"];
+      };
+      yamlls = {
+        cmd = ["${pkgs.yaml-language-server}/bin/yaml-language-server" "--stdio"];
+        filetypes = ["yaml"];
+      };
+    }
+    // lib.optionalAttrs (config.kde.enable or false) {
+      jsonls = {
+        cmd = ["${pkgs.vscode-json-languageserver}/bin/vscode-json-languageserver" "--stdio"];
+        filetypes = ["json" "jsonc"];
+      };
+      pylsp = {
+        cmd = ["${pkgs.python3.withPackages (ps: [ps.python-lsp-server ps.python-lsp-ruff])}/bin/pylsp" "--check-parent-process"];
+        filetypes = ["python"];
+        root_markers = ["pyproject.toml" "setup.py" ".git"];
+        settings.pylsp.plugins = {
+          ruff.enabled = true;
+          pycodestyle.enabled = false;
+        };
+      };
+      lemminx = {
+        cmd = ["${pkgs.lemminx}/bin/lemminx"];
+        filetypes = ["xml" "xsd" "xsl" "svg"];
+      };
+      intelephense = {
+        cmd = ["${pkgs.intelephense}/bin/intelephense" "--stdio"];
+        filetypes = ["php"];
+        root_markers = ["composer.json" ".git"];
+      };
+    };
 in {
   config = mkIf cfg.enable {
     # Make neovim available system-wide (root, etc.)
@@ -19,6 +68,49 @@ in {
         defaultEditor = true;
         withRuby = false;
         withPython3 = false;
+
+        # Treesitter parsers and their highlight queries, for the languages
+        # that get edited here. Only the grammars: the plugin is not set up
+        # in Lua, the FileType autocmd in initLua starts the highlighter
+        # that is built into neovim.
+        plugins = [
+          (pkgs.vimPlugins.nvim-treesitter.withPlugins (p: [
+            p.bash
+            p.c
+            p.css
+            p.diff
+            p.dockerfile
+            p.git_config
+            p.git_rebase
+            p.gitcommit
+            p.gitignore
+            p.go
+            p.html
+            p.ini
+            p.javascript
+            p.json
+            p.lua
+            p.make
+            p.markdown
+            p.markdown_inline
+            p.nginx
+            p.nix
+            p.php
+            p.python
+            p.query
+            p.regex
+            p.rust
+            p.sql
+            p.ssh_config
+            p.toml
+            p.typescript
+            p.udev
+            p.vim
+            p.vimdoc
+            p.xml
+            p.yaml
+          ]))
+        ];
 
         initLua = ''
           -- ============================================================
@@ -58,6 +150,65 @@ in {
           vim.opt.smartcase  = true
           vim.opt.hlsearch   = true
           vim.opt.incsearch  = true
+
+          -- Undo history survives closing the file (kept under
+          -- ~/.local/state/nvim/undo), so Ctrl+Z still works the next day.
+          vim.opt.undofile = true
+
+          -- Clipboard over SSH: there is no clipboard program on the remote
+          -- side, so F5/F6 copy through the terminal instead (OSC 52), which
+          -- lands in the clipboard of the machine being typed on, also from
+          -- inside tmux. Paste stays local to neovim: terminals refuse or
+          -- ask before handing their clipboard out, which makes a paste hang.
+          if vim.env.SSH_TTY then
+            local osc52 = require('vim.ui.clipboard.osc52')
+            local function paste_local()
+              return { vim.fn.split(vim.fn.getreg('"'), '\n'), vim.fn.getregtype('"') }
+            end
+            vim.g.clipboard = {
+              name  = 'OSC 52 (copy only)',
+              copy  = { ['+'] = osc52.copy('+'), ['*'] = osc52.copy('*') },
+              paste = { ['+'] = paste_local, ['*'] = paste_local },
+            }
+          end
+
+          -- Treesitter highlighting for every filetype that has a parser and
+          -- highlight queries installed (the plugins list); anything else
+          -- keeps the classic syntax highlighting.
+          vim.api.nvim_create_autocmd('FileType', {
+            callback = function(ev)
+              local lang = vim.treesitter.language.get_lang(ev.match)
+              if not lang then return end
+              local has_parser, parser = pcall(vim.treesitter.get_parser, ev.buf, lang)
+              if not (has_parser and parser) then return end
+              local has_query, query = pcall(vim.treesitter.query.get, lang, 'highlights')
+              if has_query and query then
+                pcall(vim.treesitter.start, ev.buf, lang)
+              end
+            end,
+          })
+
+          -- Language servers (list at the top of this file): errors and
+          -- warnings shown at the end of the line, and a completion menu
+          -- after a trigger character such as ".". Nothing in the menu is
+          -- preselected, so Enter still just starts a new line.
+          if vim.lsp.config then
+            local servers = ${lib.generators.toLua {} lspServers}
+            for name, server in pairs(servers) do
+              vim.lsp.config(name, server)
+              vim.lsp.enable(name)
+            end
+            vim.diagnostic.config({ virtual_text = true, severity_sort = true })
+            vim.opt.completeopt = { 'menuone', 'noselect', 'popup' }
+            vim.api.nvim_create_autocmd('LspAttach', {
+              callback = function(ev)
+                local client = vim.lsp.get_client_by_id(ev.data.client_id)
+                if client and client:supports_method('textDocument/completion') then
+                  vim.lsp.completion.enable(true, client.id, ev.buf, { autotrigger = true })
+                end
+              end,
+            })
+          end
 
           -- Start regular files in insert mode (mcedit opens directly for editing)
           vim.api.nvim_create_autocmd({ 'BufRead', 'BufNewFile' }, {
