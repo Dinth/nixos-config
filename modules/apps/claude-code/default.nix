@@ -122,6 +122,16 @@
       url = "http://10.10.1.13:5136/mcp";
       headers.Authorization = "Basic \${NEXTCLOUD_MCP_AUTH:-}";
     };
+    # Home n8n's built-in MCP (Settings > Instance-level MCP), which replaced
+    # the n8n-mcp side container on 10.10.1.13:5138 (removed 2026-12-12). No
+    # static token: n8n advertises OAuth with dynamic client registration, so
+    # Claude Code walks the sign-in once via `/mcp` → n8n-home → Authenticate
+    # and refreshes the token itself. The route is LAN/Tailscale-only. Named
+    # n8n-home so it never replaces a work n8n entry called `n8n`.
+    n8n-home = {
+      type = "http";
+      url = "https://auto.wickhay.uk/mcp-server/http";
+    };
   };
 
   # Prints the Tandoor MCP bearer header as JSON for Claude Code's
