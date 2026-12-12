@@ -32,40 +32,37 @@ in {
       };
       accounts-daemon.enable = true;
     };
-    environment.systemPackages = with pkgs;
-      [
-        kdePackages.korganizer
-        kdePackages.kontact
-        kdePackages.kio-extras
-        kdePackages.kio-fuse
-        kdePackages.dolphin-plugins
-        kdePackages.ktorrent
-        kdePackages.kdepim-addons
-        kdePackages.kompare
-        kdePackages.kaccounts-providers
-        kdePackages.kaccounts-integration
-        kdePackages.skanlite
-        kdePackages.phonon-vlc
-        kdePackages.ksshaskpass
-        kdePackages.ark
-        kdePackages.kservice
-        kdePackages.kdegraphics-thumbnailers
-        kdePackages.kimageformats
-        kdePackages.qtimageformats
-        kdePackages.ffmpegthumbs
-        kdePackages.filelight # disk usage visualiser
-        kdePackages.kcalc # calculator
-        kdePackages.gwenview # image viewer
-        haruna # KDE video player based on mpv
-        kdePackages.ksystemlog
-        libreoffice-qt
-        kdePackages.isoimagewriter
-        kdePackages.plasma-browser-integration
-      ]
-      ++ lib.optionals (machineType == "tablet") [
-        maliit-keyboard
-        maliit-framework
-      ];
+    # The touch keyboard (plasma-keyboard) is already part of the plasma6
+    # module's default package set; kwinrc below switches it on for the tablet.
+    environment.systemPackages = with pkgs; [
+      kdePackages.korganizer
+      kdePackages.kontact
+      kdePackages.kio-extras
+      kdePackages.kio-fuse
+      kdePackages.dolphin-plugins
+      kdePackages.ktorrent
+      kdePackages.kdepim-addons
+      kdePackages.kompare
+      kdePackages.kaccounts-providers
+      kdePackages.kaccounts-integration
+      kdePackages.skanlite
+      kdePackages.phonon-vlc
+      kdePackages.ksshaskpass
+      kdePackages.ark
+      kdePackages.kservice
+      kdePackages.kdegraphics-thumbnailers
+      kdePackages.kimageformats
+      kdePackages.qtimageformats
+      kdePackages.ffmpegthumbs
+      kdePackages.filelight # disk usage visualiser
+      kdePackages.kcalc # calculator
+      kdePackages.gwenview # image viewer
+      haruna # KDE video player based on mpv
+      kdePackages.ksystemlog
+      libreoffice-qt
+      kdePackages.isoimagewriter
+      kdePackages.plasma-browser-integration
+    ];
     xdg.portal = {
       extraPortals = [pkgs.kdePackages.xdg-desktop-portal-kde];
       config.common.default = "kde";
@@ -506,6 +503,14 @@ in {
             // lib.optionalAttrs (machineType == "tablet") {
               # Surface Go internal panel — enable auto-rotation via iio-sensor-proxy
               "Output-DSI-1"."AutoRotate" = true;
+            }
+            # KWin runs exactly one input method, and the on-screen keyboard is
+            # one: on the tablet the slot goes to Plasma Keyboard, so text can
+            # be typed with the Type Cover off. Where inputMethod.enable is set
+            # (input-method.nix), fcitx5 claims the same key instead; the
+            # condition keeps the two from both defining it.
+            // lib.optionalAttrs (machineType == "tablet" && !config.inputMethod.enable) {
+              "Wayland"."InputMethod" = "${pkgs.kdePackages.plasma-keyboard}/share/applications/org.kde.plasma.keyboard.desktop";
             };
           "ktrashrc" = {
             "/home/${config.primaryUser.name}/.local/share/Trash" = {

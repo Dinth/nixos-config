@@ -82,6 +82,11 @@
   weechat.enable = true;
   docker.enable = false;
   yubikey.enable = true;
+  # No fcitx5 here: KWin has one input-method slot and on a tablet it goes to
+  # the on-screen keyboard (modules/system/kde.nix), so text can be typed with
+  # the Type Cover off. Set this back to true to trade the on-screen keyboard
+  # for Japanese (mozc) input again.
+  inputMethod.enable = false;
   # 4–8 GB tablet: keep the daily scheduled ClamAV scan but drop on-access
   # scanning, which otherwise holds the ~1.2 GB signature DB resident and
   # scans every file open — too heavy for this RAM budget.
