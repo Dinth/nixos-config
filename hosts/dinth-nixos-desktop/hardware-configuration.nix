@@ -237,11 +237,16 @@
       # also could not have been switched on as-is: pulse.min.req exceeded
       # pulse.max.req, and module-protocol-pulse was loaded into the main daemon,
       # where it would contend with pipewire-pulse for the native socket. Audio
-      # has run on the defaults all along. To get rate switching for the DAC,
-      # write flat keys, e.g.
-      #   extraConfig.pipewire."92-clock"."context.properties"
-      #     ."default.clock.allowed-rates" = [44100 48000 88200 96000];
+      # has run on the defaults all along.
       #
+      # Rate switching for the DAC, in flat keys for the reason above. With
+      # only 48000 allowed, 44.1 kHz material (most music) was resampled; now
+      # the graph follows the stream. PipeWire changes the rate only while
+      # nothing is playing, so it never switches under a running stream.
+      # Check with `pw-metadata -n settings` (clock.allowed-rates) and the
+      # RATE column of `pw-top` while a 44.1 kHz file plays.
+      extraConfig.pipewire."92-clock"."context.properties"."default.clock.allowed-rates" = [44100 48000 88200 96000];
+
       # Enhanced WirePlumber configuration to prevent audio suspension
       # This fixes: 1) Delay when starting playback, 2) White noise on device wake
       wireplumber.extraConfig = {
