@@ -51,8 +51,6 @@
     General = {
       DimWhenInactive = false;
       InvertSelectionColors = true;
-      SemanticInputClick = true;
-      SemanticUpDown = true;
       TerminalCenter = true;
       TerminalColumns = 160;
       TerminalRows = 40;
