@@ -51,6 +51,10 @@
     General = {
       DimWhenInactive = false;
       InvertSelectionColors = true;
+      # Both act only on the OSC 133 prompt markers that the zsh snippet at
+      # the bottom of this file sends; Konsole does not add them itself.
+      SemanticInputClick = true;
+      SemanticUpDown = true;
       TerminalCenter = true;
       TerminalColumns = 160;
       TerminalRows = 40;
@@ -188,6 +192,43 @@ in {
           };
         };
       };
+
+      # Prompt markers (OSC 133) for Konsole's semantic integration: A where
+      # the prompt starts, B where typing starts, C where a command's output
+      # starts, D with the exit status when it ends. SemanticInputClick and
+      # SemanticUpDown above do nothing without them, and Konsole ships a
+      # setup for bash only.
+      #
+      # mkAfter puts this behind starship's init, which assigns PROMPT once
+      # and never again, so the wrapping below stays in place. A and B sit
+      # inside the prompt in %{ %} (zero width for zsh), so they are sent
+      # again whenever the prompt is redrawn. The first attempt (e48bb5d,
+      # dropped in 542068f) printed A from precmd and never sent B.
+      #
+      # Left out on purpose: the L (fresh line) marker from Konsole's bash
+      # snippet, which would hide zsh's own "%" mark for output that ends
+      # without a newline. Skipped inside mc, which reads the prompt itself.
+      programs.zsh.initContent = lib.mkAfter ''
+        if [[ -n "$KONSOLE_VERSION" && -z "$MC_SID" && "$PROMPT" != *"133;A"* ]]; then
+          PROMPT=$'%{\e]133;A\a%}'"$PROMPT"$'%{\e]133;B\a%}'
+          PROMPT2=$'%{\e]133;A\a%}'"$PROMPT2"$'%{\e]133;B\a%}'
+
+          _konsole_mark_precmd() {
+            local last_status=$?
+            if [[ -n "$_konsole_cmd_ran" ]]; then
+              print -n "\e]133;D;$last_status\a"
+              unset _konsole_cmd_ran
+            fi
+          }
+          _konsole_mark_preexec() {
+            print -n "\e]133;C\a"
+            _konsole_cmd_ran=1
+          }
+          autoload -Uz add-zsh-hook
+          add-zsh-hook precmd _konsole_mark_precmd
+          add-zsh-hook preexec _konsole_mark_preexec
+        fi
+      '';
     };
   };
 }
