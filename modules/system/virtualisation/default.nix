@@ -12,6 +12,12 @@
   # their flake module list don't declare options.virtualisation.libvirt,
   # so referencing it (even inside `mkIf false`) breaks evaluation.
   hasNixVirt = options ? virtualisation && options.virtualisation ? libvirt;
+  # writeShellScript guarantees a 0555 store path. Referencing the raw
+  # ./nas-power-hook.sh dropped the executable bit in the store, so libvirt
+  # silently skipped the hook in qemu.d (it ignores non-executable files).
+  nasPowerHook =
+    pkgs.writeShellScript "nas-power-hook"
+    (builtins.readFile ./nas-power-hook.sh);
 in {
   imports = [
     ./vms
@@ -62,13 +68,7 @@ in {
             });
           };
           hooks.qemu."qemu-hook-pf" = ./qemu-hook-pf.sh;
-          # writeShellScript guarantees a 0555 store path. Referencing the
-          # raw ./nas-power-hook.sh dropped the executable bit in the store,
-          # so libvirt silently skipped the hook in qemu.d (it ignores
-          # non-executable files) — the hook never ran.
-          hooks.qemu."nas-power" =
-            pkgs.writeShellScript "nas-power-hook"
-            (builtins.readFile ./nas-power-hook.sh);
+          hooks.qemu."nas-power" = nasPowerHook;
         };
         spiceUSBRedirection.enable = true;
       }
@@ -87,6 +87,30 @@ in {
     # surviving many rebuilds). RemainAfterExit makes it "active (exited)" so
     # switch restarts it whenever its definition changes, relinking the hook.
     systemd.services.libvirtd-config.serviceConfig.RemainAfterExit = true;
+
+    # The NAS shutdown queued 600 s after LinuxMint stops is a transient timer
+    # that dies with the host, which left the NAS on while the desktop was
+    # off. This unit does nothing at start; its stop runs the hook's
+    # host-shutdown branch, which powers the NAS off if a shutdown was queued.
+    # Units stop in reverse start order: starting before libvirt-guests and
+    # after network-online.target means stopping once the guests are down
+    # (their release queues the shutdown) and while the network is still up.
+    systemd.services.nas-power-host-shutdown = {
+      description = "Power off the QNAP NAS at host shutdown if its shutdown was queued";
+      wantedBy = ["multi-user.target"];
+      wants = ["network-online.target"];
+      after = ["network-online.target"];
+      before = ["libvirt-guests.service"];
+      # A restart on switch would run the stop and could power the NAS off.
+      restartIfChanged = false;
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${pkgs.coreutils}/bin/true";
+        ExecStop = "${nasPowerHook} LinuxMint host-shutdown end";
+        TimeoutStopSec = 60;
+      };
+    };
 
     home-manager.users.${primaryUsername}.dconf.settings = {
       "org/virt-manager/virt-manager/connections" = {

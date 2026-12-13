@@ -44,6 +44,13 @@ mktemp="/run/current-system/sw/bin/mktemp"
 chmod="/run/current-system/sw/bin/chmod"
 rm="/run/current-system/sw/bin/rm"
 
+# State shared by the hook runs (all as root). PENDING: a NAS shutdown is
+# queued (set at release, cleared by prepare or once the shutdown is done);
+# the host-shutdown branch acts on it. SENT: the poweroff has been sent and
+# the NAS may be going down right now, which prepare must wait out.
+PENDING=/run/nas-power-hook.pending
+SENT=/run/nas-power-hook.poweroff-sent
+
 log() { $logger -t "nas-power-hook" "$*"; }
 
 # systemd-run gives this script a PATH built from the mount units' dependencies
@@ -130,12 +137,14 @@ unmount_nas() {
     $umount -f -l /mnt/VM 2>/dev/null || true
 }
 
+# $1 = noverify: send the poweroff and return (host shutdown, no time to wait).
 shutdown_nas() {
     if nas_reachable; then
         log "Sending detached poweroff to NAS via SSH"
         # id_ed25519 is passphrase-protected; feed the passphrase via SSH_ASKPASS
         # so ssh can unlock it non-interactively (same trick as the sshfs mount).
         local _askpass rc
+        : > "$SENT"
         _askpass=$($mktemp)
         printf '#!/bin/sh\nexec /run/current-system/sw/bin/cat /run/agenix/id-ed25519-passphrase\n' > "$_askpass"
         $chmod 0700 "$_askpass"
@@ -153,7 +162,10 @@ shutdown_nas() {
             'setsid sh -c "sleep 2; /sbin/poweroff" </dev/null >/dev/null 2>&1 &' \
             && rc=0 || rc=$?
         $rm -f "$_askpass"
-        log "NAS poweroff dispatched (ssh rc=$rc) — verifying"
+        log "NAS poweroff dispatched (ssh rc=$rc)"
+        if [ "${1:-}" = noverify ]; then
+            return 0
+        fi
         # Confirm it actually powered off; harmless to block here since this runs
         # in the transient nas-power-shutdown service, and it records a verdict.
         local deadline=$(( $($date +%s) + 120 ))
@@ -161,9 +173,11 @@ shutdown_nas() {
             $sleep 5
             if ! nas_reachable; then
                 log "NAS confirmed powered off"
+                $rm -f "$SENT"
                 return 0
             fi
         done
+        $rm -f "$SENT"
         log "WARNING: NAS still reachable 120 s after poweroff dispatch"
     else
         log "NAS already unreachable — skipping SSH poweroff"
@@ -175,8 +189,22 @@ shutdown_nas() {
 case "$operation" in
     prepare)
         [ "$sub_op" = "begin" ] || exit 0
-        # Cancel a shutdown still pending from a stop inside the delay window.
-        $systemctl stop nas-power-shutdown.timer 2>/dev/null || true
+        # Cancel a shutdown still pending from a stop inside the delay window,
+        # and one already running (stop waits for it to end).
+        $rm -f "$PENDING"
+        $systemctl stop nas-power-shutdown.timer nas-power-shutdown.service 2>/dev/null || true
+        # If that shutdown had already sent the poweroff, the NAS still
+        # answers ping for a while as it goes down: skipping WoL then would
+        # leave it switching off under the starting VM. Wait until it is
+        # gone, then wake it.
+        if [ -e "$SENT" ]; then
+            log "NAS poweroff already sent — waiting for it to go down before waking it"
+            deadline=$(( $($date +%s) + 150 ))
+            while nas_reachable && (( $($date +%s) < deadline )); do
+                $sleep 5
+            done
+            $rm -f "$SENT"
+        fi
         if nas_reachable; then
             log "NAS already up, skipping WoL"
         else
@@ -196,6 +224,7 @@ case "$operation" in
         # systemd-run fully detaches the job and makes it cancellable from the
         # prepare branch when the VM restarts inside the delay window.
         log "LinuxMint released — scheduling NAS shutdown in 600 s"
+        : > "$PENDING"
         $systemctl stop nas-power-shutdown.timer 2>/dev/null || true
         $systemctl reset-failed nas-power-shutdown.service nas-power-shutdown.timer 2>/dev/null || true
         $systemd_run --quiet --collect \
@@ -208,11 +237,27 @@ case "$operation" in
 
     deferred-shutdown)
         # Fired by the nas-power-shutdown systemd timer (see release branch).
-        if any_vm_running; then
-            log "A VM is still running — skipping NAS shutdown"
-        else
+        # While another VM runs, keep checking instead of giving up for good;
+        # prepare stops this service if LinuxMint starts again meanwhile.
+        while any_vm_running; do
+            log "A VM is still running — NAS shutdown deferred, checking again in 300 s"
+            $sleep 300
+        done
+        unmount_nas
+        shutdown_nas
+        $rm -f "$PENDING"
+        ;;
+
+    host-shutdown)
+        # ExecStop of nas-power-host-shutdown.service, run as the host shuts
+        # down after libvirt-guests has stopped the guests. The transient
+        # timer dies with the host, so a queued NAS shutdown is done now.
+        if [ -e "$PENDING" ]; then
+            log "Host shutting down with a NAS shutdown queued — powering the NAS off now"
+            $systemctl stop nas-power-shutdown.timer nas-power-shutdown.service 2>/dev/null || true
             unmount_nas
-            shutdown_nas
+            shutdown_nas noverify
+            $rm -f "$PENDING"
         fi
         ;;
 esac
