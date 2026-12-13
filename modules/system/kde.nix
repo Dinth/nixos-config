@@ -80,7 +80,10 @@ in {
     qt = {
       enable = true;
       platformTheme = "kde";
-      style = "breeze";
+      # No `style`: qt.style is implemented as QT_STYLE_OVERRIDE, which forces
+      # one widget style on every Qt app, those shipping their own included.
+      # The KDE platform theme already applies Breeze (or whatever System
+      # Settings selects).
     };
     #    security.wrappers = {
     #      kwin_wayland = {
@@ -97,8 +100,8 @@ in {
       QT_QPA_PLATFORM = "wayland;xcb";
       # Let KWin draw server-side window decorations for Qt clients.
       QT_WAYLAND_DISABLE_WINDOWDECORATION = "1";
-      # Dropped: QT_STYLE_OVERRIDE (redundant with qt.style = "breeze" below,
-      # and it overrides apps that ship their own style), XDG_SESSION_TYPE /
+      # Dropped: QT_STYLE_OVERRIDE (it overrides apps that ship their own
+      # style; qt.style above is left unset for the same reason), XDG_SESSION_TYPE /
       # XDG_CURRENT_DESKTOP (set per-session by the display manager — hardcoding
       # them lies to portals/Electron outside Wayland), and NIXOS_OZONE_WL
       # (already set in modules/system/graphical.nix).
