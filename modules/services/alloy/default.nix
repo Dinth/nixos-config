@@ -12,6 +12,9 @@
   # container logs in Loki, and no host without one can produce them.
   dockerLogs = config.docker.enable;
   unixSocket = lib.hasPrefix "unix://" cfg.dockerHost;
+  # The audit trail is shipped from auditd's own file: journald does not
+  # receive audit records (modules/system/security.nix).
+  auditLog = config.security.auditd.enable;
 
   # `host` is injected as a static label here rather than derived from the
   # journal's _HOSTNAME field — we know the hostname at Nix eval time, and
@@ -115,6 +118,18 @@
         }
       }
     ''
+    + lib.optionalString auditLog ''
+
+      // auditd's log, one line per record, raw. Not through drop_noise: that
+      // is journal-only. auditd rotates by renaming; the tailer reopens.
+      loki.source.file "audit" {
+        targets    = [{
+          __path__ = "/var/log/audit/audit.log",
+          job      = "audit",
+        }]
+        forward_to = [loki.write.omv_loki.receiver]
+      }
+    ''
     + lib.optionalString dockerLogs ''
 
       // ---------------------------------------------------------------------
@@ -214,6 +229,8 @@ in {
     # systemd unit list options merge by concatenation, so this appends to
     # that list rather than replacing it.
     systemd.services.alloy.serviceConfig.SupplementaryGroups =
-      lib.optionals (dockerLogs && unixSocket) ["docker"];
+      lib.optionals (dockerLogs && unixSocket) ["docker"]
+      # Reads /var/log/audit (0750 root:auditlog, see security.nix).
+      ++ lib.optionals auditLog ["auditlog"];
   };
 }

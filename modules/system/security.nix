@@ -659,6 +659,12 @@ in {
   # binary, so it stays off the server, where nothing untrusted is run by hand.
   programs.firejail.enable = machineType != "server";
   systemd = {
+    # Where audit records go, on purpose: auditd's /var/log/audit/audit.log is
+    # the local trail (ausearch, aa-notify), and Alloy ships that file to
+    # Loki as job="audit" for the off-box copy (modules/services/alloy).
+    # journald's own copy through this socket only duplicated them and ate
+    # into the 2G journal cap, pushing ordinary logs out before 7 days.
+    sockets.systemd-journald-audit.enable = false;
     # Allow the auditlog group to read audit logs, so the user-session
     # aa-notify can tail them. These only run at boot and auditd rewrites the
     # log's ownership when it starts and on every rotation, so they are the
