@@ -475,7 +475,8 @@ in {
     environment.systemPackages = with pkgs;
       [
         file # also useful outside mc, and nothing else in the tree ships it
-        p7zip
+        # No p7zip here: cli.nix installs 7-Zip itself (7zz), and mc's own
+        # handlers still get p7zip from mcHelpers above.
         unrar
         unzip
         zip
