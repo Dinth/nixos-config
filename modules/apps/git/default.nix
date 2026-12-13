@@ -64,11 +64,41 @@ in {
             # clearly.
             diff.colorMoved = "default";
 
-            # difftastic as the external diff driver — `git diff`, `git show` and
-            # `git log -p` render structural, syntax-aware diffs. difft
-            # auto-detects git's GIT_EXTERNAL_DIFF 7-arg calling convention. Pass
-            # `--no-ext-diff` to any git command that needs a raw/parseable patch.
-            diff.external = "${lib.getExe pkgs.difftastic}";
+            # Diffs stay git's own text, so `git diff > x.patch` is a real
+            # patch and `git show` / `git log -p` / `git add -p` all look the
+            # same; delta (below) colours them on the terminal only.
+            # difftastic was diff.external, which applied to `git diff` alone
+            # (show and log need --ext-diff) and also wrote its own layout
+            # into redirected output. It is now the difftool: `git dft`.
+            diff.algorithm = "histogram";
+            diff.tool = "difftastic";
+            difftool.prompt = false;
+            difftool.difftastic.cmd = ''${lib.getExe pkgs.difftastic} "$LOCAL" "$REMOTE"'';
+            pager.difftool = true;
+            alias.dft = "difftool";
+
+            # Polish and Japanese file names shown as they are, not as
+            # octal escapes.
+            core.quotePath = false;
+            # Rebasing a branch also moves the branches stacked on it.
+            rebase.updateRefs = true;
+            # `git push` also pushes annotated tags that point at pushed commits.
+            push.followTags = true;
+            # Check objects received on fetch for corruption.
+            fetch.fsckObjects = true;
+            # v1.10 after v1.9 in `git tag`.
+            tag.sort = "version:refname";
+          };
+        };
+
+        # Pager for git's diffs on the terminal: syntax highlighting and line
+        # numbers; output to a file or a pipe is left alone.
+        delta = {
+          enable = true;
+          enableGitIntegration = true;
+          options = {
+            navigate = true;
+            line-numbers = true;
           };
         };
 
@@ -80,7 +110,18 @@ in {
         };
 
         # Terminal UI for git: stage single hunks, reorder and squash commits.
-        lazygit.enable = true;
+        lazygit = {
+          enable = true;
+          # Diff renderers lazygit cycles through with `|`: delta first, then
+          # difftastic for a structural view.
+          settings.git.diffRenderers = [
+            {command = "delta --{{colorScheme}} --paging=never";}
+            {
+              type = "extDiff";
+              command = "${lib.getExe pkgs.difftastic} --color=always --background={{colorScheme}} --context={{diffContext}}";
+            }
+          ];
+        };
       };
     };
   };
