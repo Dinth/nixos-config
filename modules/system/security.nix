@@ -97,6 +97,18 @@
   # The permissive allow base. Anything not explicitly denied above is
   # allowed: full filesystem, network, capabilities, IPC, mounts.
   # Profiles using this become "blocklist" rather than "allowlist".
+  #
+  # No `change_profile`: a bare one lets the process switch itself to any
+  # profile, `unconfined` included (aa-exec -p unconfined), which turns the
+  # whole blocklist off. Nothing confined here asks for it — the Chrome and
+  # Electron sandboxes use namespaces and seccomp, not AppArmor transitions —
+  # and a refused attempt is logged.
+  #
+  # Known limit, not fixable in a blocklist: mount + userns + capability have
+  # to stay (bubblewrap, the Chrome sandbox), and a process holding them can
+  # bind-mount a denied directory to another path, where these path-based
+  # rules no longer match. The denies stop programs that read well-known
+  # paths, not ones written to get around AppArmor.
   apparmorPermissiveBase = ''
     /** rwlkmix,
     / rwlkmix,
@@ -110,7 +122,6 @@
     umount,
     pivot_root,
     ptrace,
-    change_profile,
     userns,
     mqueue,
     io_uring,
@@ -354,10 +365,6 @@ in {
         # Safe to start in `enforce` because we're not introducing any
         # restriction the app was already hitting; we're only blocking
         # paths it had no business reading in the first place.
-        #
-        # Allowed `change_profile` so chrome-sandbox / electron sandbox
-        # can transition renderers — no child profiles defined yet, but
-        # the rule has to be present to permit the syscall.
 
         # Google Chrome — keep access to its own ~/.config/google-chrome
         #
