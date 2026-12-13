@@ -148,6 +148,7 @@ in {
     ./openttd.nix
     ./openxcom3d
     ./rpg
+    ./uzdoom.nix
     ./vcmi
   ];
 
@@ -164,7 +165,7 @@ in {
         engine also has its own `gaming.engines.<name>.enable`: on by default
         for those, and following `gaming.enable` for the heavier ones (OpenMW,
         Daggerfall Unity, the Fallout/Arcanum/Gothic engines, Arx Libertatis,
-        OpenXcom3D).
+        OpenXcom3D, UZDoom).
       '';
     };
     gogLibrary = mkOption {
