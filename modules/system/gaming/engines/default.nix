@@ -112,12 +112,20 @@
 
   # What the login job and the `gog-game-data` command run: the GOG imports,
   # then the engines' own steps. gog-import also succeeds when the NAS is
-  # away, so those steps still run then.
+  # away, so those steps still run then. Every step runs even when an earlier
+  # one failed (each engine's step is independent of the others); a failure
+  # is logged and makes the whole run exit non-zero at the end.
+  postImportSteps = lib.filter (l: builtins.match "[[:space:]]*" l == null) (lib.splitString "\n" cfg.postImportCommands);
   gogGameData = pkgs.writeShellScriptBin "gog-game-data" ''
     set -euo pipefail
     ${importEnv}
-    ${lib.getExe gogImport}
-    ${cfg.postImportCommands}
+    status=0
+    ${lib.getExe gogImport} || { echo "gog-game-data: GOG import failed" >&2; status=1; }
+    ${lib.concatMapStrings (step: ''
+        ${step} || { echo ${lib.escapeShellArg "gog-game-data: step failed: ${step}"} >&2; status=1; }
+      '')
+      postImportSteps}
+    exit "$status"
   '';
 in {
   imports = [
@@ -218,6 +226,9 @@ in {
           Type = "oneshot";
           ExecStart = lib.getExe gogGameData;
           TimeoutStartSec = "30min";
+          # Login-time background work: stay behind whatever the user starts.
+          Nice = 19;
+          IOSchedulingClass = "idle";
         };
         Install.WantedBy = ["default.target"];
       };
