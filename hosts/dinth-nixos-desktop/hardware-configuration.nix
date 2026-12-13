@@ -87,7 +87,6 @@
       # "nmi_watchdog=1" # TEMPORARY: arm NMI watchdog (prerequisite for hardlockup_panic)
       # "softlockup_panic=1" # TEMPORARY: convert >20s kernel-side stalls into panic so pstore captures them
       # "hardlockup_panic=1" # TEMPORARY: convert CPU-stuck-with-irqs-off hangs into panic so pstore captures them
-      "split_lock_mitigate=0" # Disable split-lock throttling; recovers FPS in Wine/Proton games doing atomic split-lock ops
     ];
     extraModprobeConfig = ''
       options it87 ignore_resource_conflict=1
