@@ -44,7 +44,9 @@ in {
   # default kernel is 6.18, which has it too.
   boot.kernelParams = ["damon_stat.enabled=0"];
   # boot.tmp is fully configured in modules/system/security.nix (with tmpfsSize).
-  services.fwupd.enable = true;
+  # Firmware updates need real hardware; the server is a Proxmox guest
+  # (hosts/r230-nixos imports profiles/qemu-guest.nix) with none to flash.
+  services.fwupd.enable = machineType != "server";
   # Userspace OOM-prevention daemon — workstations only. Its value is keeping
   # an interactive session responsive during swap thrash, which doesn't apply
   # to the headless, swapless r230; there, per-container mem_limit plus the
