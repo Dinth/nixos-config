@@ -261,6 +261,40 @@
 
     editorMode = "vim";
 
+    # Run Claude's shell commands in the sandbox (bubblewrap on Linux,
+    # Seatbelt on macOS): writes are limited to the project and a temp folder,
+    # and connections to hosts not yet allowed are asked about. Permission
+    # rules still apply on top. A command that fails in it can be retried
+    # outside, with a prompt. Turn it off per project with /sandbox.
+    sandbox = {
+      enabled = true;
+      # These need the Nix daemon or Docker socket, root, D-Bus, the SSH
+      # agent or forge credentials, so they run as before, unsandboxed and
+      # under the normal permission rules. Each is listed in its rtk form
+      # too, since the RTK hook rewrites most of them.
+      excludedCommands = let
+        cmds = [
+          "nix"
+          "nh"
+          "nixos-rebuild"
+          "darwin-rebuild"
+          "sudo"
+          "docker"
+          "systemctl"
+          "ssh"
+          "scp"
+          "rsync"
+          "git push"
+          "git pull"
+          "git fetch"
+          "gh"
+        ];
+      in
+        lib.concatMap (c: ["${c} *" "rtk ${c} *"]) cmds;
+      # rtk records its savings here on every rewritten command.
+      filesystem.allowWrite = ["~/.local/share/rtk"];
+    };
+
     # Suppress the periodic "rate this session" survey.
     feedbackSurveyRate = 0;
 
@@ -411,6 +445,39 @@
       > $out
   '';
 
+  # Merges claudeSettingsFile into ~/.claude/settings.json (see the
+  # activation step below). A missing or unparsable file starts from {}.
+  mergeSettingsScript = pkgs.writeShellScript "merge-claude-settings.sh" ''
+    set -euo pipefail
+    PATH=${pkgs.coreutils}/bin:$PATH
+    jq=${lib.getExe pkgs.jq}
+    dir="$HOME/.claude"
+    target="$dir/settings.json"
+    prev="$dir/.settings.nix-managed.json"
+    mkdir -p "$dir"
+    cur=/dev/null
+    if [ -s "$target" ] && "$jq" -e 'type == "object"' "$target" >/dev/null 2>&1; then
+      cur="$target"
+    elif [ -s "$target" ]; then
+      echo "claude-code: $target is not valid JSON; kept as $target.broken" >&2
+      mv -f "$target" "$target.broken"
+    fi
+    old=/dev/null
+    if [ -s "$prev" ] && "$jq" -e 'type == "object"' "$prev" >/dev/null 2>&1; then
+      old="$prev"
+    fi
+    tmp="$(mktemp "$target.XXXXXX")"
+    "$jq" -n --slurpfile cur "$cur" --slurpfile old "$old" \
+      --slurpfile new ${claudeSettingsFile} '
+      ($cur[0] // {}) as $c | ($old[0] // {}) as $o | $new[0] as $n
+      | ($c | delpaths([$o | keys[] | select(. as $k | $n | has($k) | not) | [.]]))
+        * $n
+    ' > "$tmp"
+    chmod 600 "$tmp"
+    mv -f "$tmp" "$target"
+    install -m 600 ${claudeSettingsFile} "$prev"
+  '';
+
   # Merges the managed user-scope MCP servers and project-trust seeds into
   # ~/.claude.json without touching other mutable state (OAuth tokens,
   # sessions, history). The trust reduce sets only the two flags on each
@@ -422,6 +489,12 @@
     TRUSTED_JSON=${lib.escapeShellArg (builtins.toJSON trustedProjects)}
     RETIRED_JSON=${lib.escapeShellArg (builtins.toJSON retiredGlobalMcpServers)}
 
+    # A corrupt file would fail jq below and with it the whole switch: set it
+    # aside (Claude Code also keeps its own backups) and start from {}.
+    if [ -s "$CLAUDE_JSON" ] && ! ${lib.getExe pkgs.jq} -e 'type == "object"' "$CLAUDE_JSON" >/dev/null 2>&1; then
+      echo "claude-code: $CLAUDE_JSON is not valid JSON; kept as $CLAUDE_JSON.broken" >&2
+      mv -f "$CLAUDE_JSON" "$CLAUDE_JSON.broken"
+    fi
     if [ ! -s "$CLAUDE_JSON" ]; then
       ${lib.getExe' pkgs.coreutils "install"} -m 600 /dev/null "$CLAUDE_JSON"
       echo '{}' > "$CLAUDE_JSON"
@@ -791,9 +864,13 @@ in {
       # symlink. Claude Code does a write-test on settings.json at startup;
       # a read-only symlink causes the entire permission system to fall back
       # to asking for everything (upstream issue #3575).
+      #
+      # Merged, not replaced: keys Claude Code writes itself (enabledPlugins
+      # from /plugin, /config toggles) survive a rebuild. The Nix-managed keys
+      # win, and a key dropped from claudeSettings is removed by comparing
+      # with the copy of the last managed file kept beside it.
       home.activation.claudeCodeSettings = home-manager.lib.hm.dag.entryAfter ["writeBoundary"] ''
-        $DRY_RUN_CMD rm -f "$HOME/.claude/settings.json"
-        $DRY_RUN_CMD install -m 600 ${claudeSettingsFile} "$HOME/.claude/settings.json"
+        $DRY_RUN_CMD ${mergeSettingsScript}
       '';
       # Merge user-scope MCP servers + project-trust seeds into ~/.claude.json
       # (the documented user-scope MCP location), preserving Claude Code's
@@ -812,7 +889,41 @@ in {
       home.activation.claudeCodeHaosMarkers = home-manager.lib.hm.dag.entryAfter ["claudeCodeProjectSettings"] ''
         $DRY_RUN_CMD ${mergeHaosMarkersScript}
       '';
-      programs.claude-code.enable = true;
+      programs.claude-code = {
+        enable = true;
+        # Language servers for Claude's LSP tool (go to definition, find
+        # references, diagnostics after an edit). Home Manager puts them in a
+        # plugin it passes with --plugin-dir. Same servers opencode uses.
+        lspServers = {
+          nix = {
+            command = lib.getExe pkgs.nil;
+            extensionToLanguage.".nix" = "nix";
+          };
+          bash = {
+            command = lib.getExe pkgs.bash-language-server;
+            args = ["start"];
+            extensionToLanguage = {
+              ".sh" = "shellscript";
+              ".bash" = "shellscript";
+            };
+          };
+          python = {
+            command = lib.getExe' pkgs.pyright "pyright-langserver";
+            args = ["--stdio"];
+            extensionToLanguage.".py" = "python";
+          };
+          yaml = {
+            command = lib.getExe pkgs.yaml-language-server;
+            args = ["--stdio"];
+            extensionToLanguage = {
+              ".yaml" = "yaml";
+              ".yml" = "yaml";
+            };
+          };
+        };
+      };
+      # The Linux sandbox's two helpers (macOS needs none).
+      home.packages = lib.optionals (!isDarwin) [pkgs.bubblewrap pkgs.socat];
     };
   };
 }
