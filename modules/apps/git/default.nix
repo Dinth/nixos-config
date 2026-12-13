@@ -17,15 +17,19 @@ in {
           settings.user.name = "Michal Gawronski-Kot";
           settings.user.email = "michal@gawronskikot.com";
           settings = {
+            # Pushes to an https remote go over SSH (the key, not a token);
+            # fetches stay on https. Rewriting fetches too (insteadOf) made
+            # every public clone and every `github:` flake input of the form
+            # git+https need the SSH key, and so a YubiKey touch.
             url = {
               "ssh://git@github.com" = {
-                insteadOf = "https://github.com";
+                pushInsteadOf = "https://github.com";
               };
               "ssh://git@bitbucket.org" = {
-                insteadOf = "https://bitbucket.org";
+                pushInsteadOf = "https://bitbucket.org";
               };
               "ssh://git@gitlab.com" = {
-                insteadOf = "https://gitlab.com";
+                pushInsteadOf = "https://gitlab.com";
               };
             };
 
@@ -68,7 +72,7 @@ in {
           };
         };
 
-        # GitHub CLI. SSH protocol matches the insteadOf rewrites above; log in
+        # GitHub CLI. SSH protocol matches the pushInsteadOf rewrites above; log in
         # once per host with `gh auth login` (token lives in ~/.config/gh/hosts.yml).
         gh = {
           enable = true;
