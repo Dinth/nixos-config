@@ -784,6 +784,10 @@ in {
       # Workaround for https://github.com/NixOS/nixpkgs/issues/483085
       # auditctl rejects some rules when AppArmor is enabled; load rule-by-rule
       # and tolerate individual failures so one bad rule doesn't fail the unit.
+      # A rejected rule is still reported: one warning line per rule, plus a
+      # count, in `journalctl -u audit-rules-nixos` (and so in Loki). The unit
+      # itself keeps succeeding, because the repo watch is expected to fail on
+      # hosts without the checkout.
       audit-rules-nixos.serviceConfig.ExecStart = lib.mkForce [
         ""
         (pkgs.writeShellScript "load-audit-rules" ''
@@ -796,11 +800,25 @@ in {
           # to 60s. This is the runtime equivalent of the kernel parameter
           # that does not exist (see boot.kernelParams above).
           ${lib.getExe' pkgs.audit "auditctl"} --backlog_wait_time 0
+          rejected=0
+          # Rules are split into words below; no file-name expansion on them.
+          set -f
+          load_rule() {
+            # $1 is one rule line; auditctl wants its words as separate arguments.
+            # shellcheck disable=SC2086
+            if ! ${lib.getExe' pkgs.audit "auditctl"} $1; then
+              echo "<4>audit rule rejected: $1" >&2
+              rejected=$((rejected + 1))
+            fi
+          }
           ${lib.concatMapStringsSep "\n" (
-              rule: "${lib.getExe' pkgs.audit "auditctl"} ${rule} || true"
+              rule: "load_rule ${lib.escapeShellArg rule}"
             )
             config.security.audit.rules}
           ${lib.getExe' pkgs.audit "auditctl"} -e 1
+          if [ "$rejected" -gt 0 ]; then
+            echo "<4>$rejected audit rule(s) were rejected and are not active" >&2
+          fi
           exit 0
         '')
       ];
