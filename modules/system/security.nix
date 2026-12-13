@@ -6,6 +6,10 @@
   ...
 }: let
   primaryUsername = config.primaryUser.name;
+  rpFilter =
+    if config.tailscale.enable or false
+    then 2
+    else 1;
 
   # ─── Shared AppArmor deny rules ──────────────────────────────────────
   # `deny` wins over `allow` when both match the same path, so these
@@ -236,9 +240,13 @@ in {
       # surface). Level 3 is the hardened-kernel max; treated as 2 on mainline.
       "kernel.perf_event_paranoid" = 3;
       # ── Network hardening (IPv4; IPv6 is disabled below) ──────────────
-      # Reverse-path filtering: drop spoofed source addresses.
-      "net.ipv4.conf.all.rp_filter" = 1;
-      "net.ipv4.conf.default.rp_filter" = 1;
+      # Reverse-path filtering: drop spoofed source addresses. Strict (1)
+      # except on Tailscale hosts: with an exit node or a subnet route in use,
+      # replies arrive on an interface other than the one the kernel would
+      # route back through, and strict mode drops them. Loose (2) still drops
+      # sources with no route at all, and is what Tailscale asks for.
+      "net.ipv4.conf.all.rp_filter" = rpFilter;
+      "net.ipv4.conf.default.rp_filter" = rpFilter;
       # Ignore ICMP redirects — a MITM can't reroute our traffic.
       "net.ipv4.conf.all.accept_redirects" = 0;
       "net.ipv4.conf.default.accept_redirects" = 0;
