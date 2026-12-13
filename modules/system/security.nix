@@ -6,6 +6,39 @@
   ...
 }: let
   primaryUsername = config.primaryUser.name;
+  # Kernel modules nothing here uses; see boot.extraModprobeConfig below.
+  unusedKernelModules = [
+    # Obscure network protocols
+    "ax25"
+    "netrom"
+    "rose"
+    # Obscure filesystems
+    "adfs"
+    "affs"
+    "bfs"
+    "befs"
+    "cramfs"
+    "efs"
+    "exofs"
+    "freevxfs"
+    "gfs2"
+    "hfs"
+    "hpfs"
+    "jfs"
+    "minix"
+    "nilfs2"
+    "omfs"
+    "qnx4"
+    "qnx6"
+    "sysv"
+    "ufs"
+    # Network/Other
+    "ksmbd"
+    "tipc"
+    "sctp"
+    "dccp"
+    "rds"
+  ];
   rpFilter =
     if config.tailscale.enable or false
     then 2
@@ -187,38 +220,12 @@
   '';
 in {
   boot = {
-    blacklistedKernelModules = [
-      # Obscure network protocols
-      "ax25"
-      "netrom"
-      "rose"
-      # Obscure filesystems
-      "adfs"
-      "affs"
-      "bfs"
-      "befs"
-      "cramfs"
-      "efs"
-      "exofs"
-      "freevxfs"
-      "gfs2"
-      "hfs"
-      "hpfs"
-      "jfs"
-      "minix"
-      "nilfs2"
-      "omfs"
-      "qnx4"
-      "qnx6"
-      "sysv"
-      "ufs"
-      # Network/Other
-      "ksmbd"
-      "tipc"
-      "sctp"
-      "dccp"
-      "rds"
-    ];
+    blacklistedKernelModules = unusedKernelModules;
+    # `blacklist` only stops a module being loaded automatically for a device
+    # or alias; a protocol module such as sctp or rds is still loaded on
+    # demand when any user opens a socket of that family. An `install` line
+    # makes every load attempt run `false` instead.
+    extraModprobeConfig = lib.concatMapStrings (name: "install ${name} ${pkgs.coreutils}/bin/false\n") unusedKernelModules;
     kernel.sysctl = {
       "kernel.kptr_restrict" = 2;
       "kernel.dmesg_restrict" = 1;
@@ -230,6 +237,12 @@ in {
       "net.ipv4.icmp_echo_ignore_broadcasts" = 1;
       "kernel.unprivileged_bpf_disabled" = 1;
       "net.core.bpf_jit_harden" = 2;
+      # Only root may trigger loading of a TTY line-discipline module (a
+      # recurring source of kernel bugs reachable by any user with a terminal).
+      "dev.tty.ldisc_autoload" = 0;
+      # userfaultfd handling of kernel-mode faults only for privileged
+      # processes. Already the kernel default; pinned so it stays that way.
+      "vm.unprivileged_userfaultfd" = 0;
       # No kernel.ftrace_enabled = 0: on this kernel (7.x, DYNAMIC_FTRACE) the
       # write returns EOPNOTSUPP, so it never applied and only failed
       # systemd-sysctl.service, making every switch exit 4.
