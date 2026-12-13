@@ -28,9 +28,12 @@
   #   - allow1Password: the browser bridge 1Password-BrowserSupport is exec'd
   #     by the browser and inherits its profile (`ix`), so denying 1Password's
   #     data dirs there would deny them to the bridge as well.
+  #   - allowClaude: same story for Claude Code's browser bridge, a native
+  #     messaging host under ~/.claude that Chrome starts.
   apparmorDenySecrets = {
     readableSecrets ? [],
     allow1Password ? false,
+    allowClaude ? false,
   }: let
     # agenix decrypts each secret to <secretsMountPoint>/<generation>/<name>
     # and points /run/agenix/<name> at it with a symlink. AppArmor mediates
@@ -64,10 +67,34 @@
       audit deny @{HOME}/.config/1Password/** rwx,
       audit deny @{HOME}/.local/share/1Password/** rwx,
     ''
+    + lib.optionalString (!allowClaude) ''
+      audit deny @{HOME}/.claude/** rwx,
+      audit deny @{HOME}/.claude.json rwx,
+    ''
     + ''
       audit deny @{HOME}/.local/share/kwalletd/** rwx,
       audit deny @{HOME}/.local/share/keyrings/** rwx,
       audit deny ${config.primaryUser.repoPath}/secrets/** rwx,
+      # Tokens and logins kept outside the usual key stores: GitHub CLI,
+      # opencode (auth.json and the deployed knowledge files), the pam_u2f
+      # key handles, weechat's server passwords and logs, shell history.
+      audit deny @{HOME}/.config/gh/** rwx,
+      audit deny @{HOME}/.local/share/opencode/** rwx,
+      audit deny @{HOME}/.config/opencode/** rwx,
+      audit deny @{HOME}/.config/Yubico/** rwx,
+      audit deny @{HOME}/.weechat/** rwx,
+      audit deny @{HOME}/.config/weechat/** rwx,
+      audit deny @{HOME}/.local/share/weechat/** rwx,
+      audit deny @{HOME}/.local/share/zsh/** rwx,
+      audit deny @{HOME}/.zsh_history rwx,
+      audit deny @{HOME}/.bash_history rwx,
+      # Agent sockets. Denying the key files is not enough while an agent
+      # holding the unlocked keys will sign for anyone who can connect to its
+      # socket; connecting needs write access to the socket path.
+      audit deny /run/user/*/ssh-agent rw,
+      audit deny /run/user/*/gnupg/** rw,
+      audit deny /run/user/*/keyring/** rw,
+      audit deny @{HOME}/.1password/agent.sock rw,
     ''
     + secretRules
     + ''
@@ -385,6 +412,7 @@ in {
               ${apparmorDenySecrets {
               readableSecrets = ["chrome-enrolment"];
               allow1Password = true;
+              allowClaude = true;
             }}
               ${apparmorDenyOtherBrowsers}
             }
