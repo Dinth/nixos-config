@@ -96,8 +96,15 @@ in {
           fi
         fi
       '';
+      # Orca keeps each kind of user preset in its own directory and only
+      # reads filament presets from filament/ and print (process) presets
+      # from process/.
       xdg.configFile."OrcaSlicer/user/${cfg.userId}/filament" = {
-        source = ./filament-profiles;
+        source = ./profiles/filament;
+        recursive = true;
+      };
+      xdg.configFile."OrcaSlicer/user/${cfg.userId}/process" = {
+        source = ./profiles/process;
         recursive = true;
       };
       xdg.mimeApps = {
