@@ -107,7 +107,34 @@ in {
       # (already set in modules/system/graphical.nix).
     };
     home-manager.users.${primaryUsername} = {
-      home.file.".local/share/user-places.xbel".source = ./dolphin-places.xbel;
+      # Dolphin's Places panel. The file stays a read-only store link on
+      # purpose (places added by hand would not survive a rebuild anyway), but
+      # it is filled in per host: the home directory comes from the user
+      # declaration, and a network place is listed only where that share is
+      # mounted (modules/services/network-mounts).
+      home.file.".local/share/user-places.xbel".text = let
+        mounts = config.services.networkMounts or {};
+        mounted = flag: (mounts.enable or false) && flag;
+        place = id: path: title: ''
+          <bookmark href="file://${path}">
+           <title>${title}</title>
+           <info>
+            <metadata owner="http://freedesktop.org">
+             <bookmark:icon name="folder-network"/>
+            </metadata>
+            <metadata owner="http://www.kde.org">
+             <ID>${id}</ID>
+            </metadata>
+           </info>
+          </bookmark>
+        '';
+      in
+        builtins.replaceStrings ["@HOME@" "@NETWORK_PLACES@"] [
+          config.users.users.${primaryUsername}.home
+          (lib.optionalString (mounted (mounts.smb.vm or false)) (place "1750682635/0" "/mnt/VM" "VM")
+            + lib.optionalString (mounted (mounts.smb.haosConfig or false)) (place "1750682635/1" "/mnt/haos" "Home Assistant")
+            + lib.optionalString (mounted (mounts.sftp.omv or false)) (place "1751920796/0" "/mnt/omv" "OMV Server"))
+        ] (builtins.readFile ./dolphin-places.xbel);
 
       # mimeapps.list is read-only (graphical.nix), so defaults cannot be
       # chosen from the desktop; declare the everyday ones. Without these the
