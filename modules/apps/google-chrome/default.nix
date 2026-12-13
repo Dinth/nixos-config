@@ -55,7 +55,6 @@
     PolicyListMultipleSourceMergeList = ["ExtensionInstallForcelist"];
     ExtensionInstallForcelist =
       [
-        "lkbebcjgcmobigpeffafkodonchffocl;https://gitlab.com/magnolia1234/bypass-paywalls-chrome-clean/-/raw/master/updates.xml"
         "${catppuccinChromeTheme};https://clients2.google.com/service/update2/crx"
       ]
       ++ lib.optionals (config.kde.enable or false) [
