@@ -1,11 +1,4 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "anthropic/claude-sonnet-5-5",
-  "mcp": {
-    "nixos": {
-      "type": "local",
-      "command": ["uvx", "mcp-nixos"],
-      "enabled": true
-    }
-  }
+  "model": "anthropic/claude-sonnet-5-5"
 }

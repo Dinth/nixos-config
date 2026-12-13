@@ -132,6 +132,14 @@
       type = "http";
       url = "https://auto.wickhay.uk/mcp-server/http";
     };
+    # nixpkgs / NixOS option search, by store path. This used to be a
+    # project-scope .mcp.json in the nixos-config checkout running a bare
+    # `mcp-nixos`, which only starts where that happens to be on PATH.
+    # opencode declares the same server the same way.
+    nixos = {
+      type = "stdio";
+      command = lib.getExe pkgs.mcp-nixos;
+    };
   };
 
   # Prints the Tandoor MCP bearer header as JSON for Claude Code's
