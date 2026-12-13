@@ -69,7 +69,12 @@ in {
     };
     programs = {
       partition-manager.enable = true;
-      kde-pim.kontact = true;
+      # `enable` is what installs anything at all (Akonadi and the PIM
+      # runtime); `kontact` alone is ignored without it.
+      kde-pim = {
+        enable = true;
+        kontact = true;
+      };
       kdeconnect.enable = true;
     };
     qt = {
