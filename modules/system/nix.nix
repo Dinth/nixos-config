@@ -104,10 +104,9 @@ in
       environment.systemPackages = [pkgs.nh];
 
       # The counterpart of the Linux side's weekly clean. determinate-nixd's
-      # own GC only removes paths nothing refers to, and every old system and
-      # Home Manager generation
-      # still refers to its whole closure, so without this they pile up
-      # forever. Runs Determinate's own Nix (no version skew against its
+      # own GC only removes paths nothing refers to, and every old system
+      # generation still refers to its whole closure, so without this they
+      # pile up forever. Runs Determinate's own Nix (no version skew against its
       # store); launchd catches up on a missed Sunday when the Mac wakes.
       launchd.daemons.nix-gc = {
         command = "/nix/var/nix/profiles/default/bin/nix-collect-garbage --delete-older-than ${gcOlderThan}";
@@ -124,6 +123,19 @@ in
           StandardOutPath = "/var/log/nix-gc.log";
           StandardErrorPath = "/var/log/nix-gc.log";
         };
+      };
+
+      # The root job above only expires the profiles under
+      # /nix/var/nix/profiles (the system). Home Manager's generations are
+      # links in the user's own ~/.local/state/nix/profiles, which root's
+      # nix-collect-garbage never touches, so each one would keep its closure
+      # alive for good. This agent removes the old links (it only runs find
+      # and rm, so it needs no Nix on launchd's PATH); the weekly job above
+      # then frees what they held. On Linux `nh clean all` covers both.
+      home-manager.users.${config.primaryUser.name}.services.home-manager.autoExpire = {
+        enable = true;
+        frequency = "weekly";
+        timestamp = "-${lib.removeSuffix "d" gcOlderThan} days";
       };
 
       # nixpkgs.flake.setFlakeRegistry's counterpart (NixOS sets it by
