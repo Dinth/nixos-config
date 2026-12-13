@@ -146,7 +146,10 @@ in {
     kernel.sysctl = {
       "kernel.kptr_restrict" = 2;
       "kernel.dmesg_restrict" = 1;
-      "kernel.yama.ptrace_scope" = 2;
+      # 1 = a process may only be traced by its own parent (or by root). 2
+      # (admin-only attach) breaks Wine/Proton launchers and anti-cheat
+      # helpers that attach to their own children.
+      "kernel.yama.ptrace_scope" = 1;
       "net.ipv4.conf.all.log_martians" = 1;
       "net.ipv4.icmp_echo_ignore_broadcasts" = 1;
       "kernel.unprivileged_bpf_disabled" = 1;
