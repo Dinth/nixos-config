@@ -3,7 +3,7 @@
 # ZScript, parallax textures) plus UZDoom's own dynamic lights and
 # brightmaps. Plain `uzdoom` stays unmodded.
 #
-# The IWAD is not imported: drop doom2.wad (GOG "DOOM + DOOM II": base/) into
+# The IWADs come from GOG's "DOOM + DOOM II" (the 2024 re-release) into
 # ~/.local/share/games/doom, which UZDoom, DSDA-Doom and Woof! all search.
 # Steam copies are found by UZDoom itself.
 {
@@ -61,5 +61,32 @@ in {
 
   config = mkIf (cfg.enable && cfg.uzdoom.enable && !isDarwin) {
     environment.systemPackages = [pkgs.uzdoom launcher desktopItem];
+
+    # The re-release's own IWADs and add-ons (No Rest for the Living, Master
+    # Levels, both Sigils, Legacy of Rust and the id24 resources it needs),
+    # all at the installer's top level. Its dosdoom/ folder holds the 1994
+    # copies under the same names; they are unpacked too (innoextract
+    # matches a name anywhere) but only the top-level files are taken.
+    # Left out: extras.wad and Common.kpf (KEX engine only), iddm1.wad
+    # (deathmatch maps), id1-*.wad (Legacy of Rust's music, textures,
+    # monsters and weapons split out for mappers; not needed to play it).
+    gaming.engines.gogImports.doom = {
+      folder = "DOOM + DOOM II/windows";
+      installer = "setup_doom_plus_doom_ii*.exe";
+      include = [
+        "doom.wad"
+        "doom2.wad"
+        "tnt.wad"
+        "plutonia.wad"
+        "nerve.wad"
+        "masterlevels.wad"
+        "sigil.wad"
+        "sigil2.wad"
+        "id1.wad"
+        "id24res.wad"
+      ];
+      dest = "games/doom";
+      markers = ["doom.wad" "doom2.wad"];
+    };
   };
 }
