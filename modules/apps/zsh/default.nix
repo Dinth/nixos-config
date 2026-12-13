@@ -238,36 +238,24 @@ in {
           source <(${getExe' pkgs.nix-your-shell "nix-your-shell"} zsh)
 
           ${lib.optionalString (!isDarwin) ''
-            # macOS-style pbcopy for Linux. Not defined on macOS, where it
-            # would shadow the real /usr/bin/pbcopy (and wl-clipboard doesn't
-            # even evaluate there).
+            # macOS-style pbcopy for Linux: copies its files, or stdin, byte
+            # for byte. Not defined on macOS, where it would shadow the real
+            # /usr/bin/pbcopy (and wl-clipboard doesn't even evaluate there).
             #
-            # The old lib.hasAttr guards around these branches were tautological
-            # (they test whether the attr exists in nixpkgs, which is always
-            # true, not whether the tool is installed) — selection is a runtime
-            # concern, decided by the checks below. Store-path references keep
-            # all three tools in the closure, same as before.
+            # In a Wayland session it hands the data to wl-copy. Anywhere else
+            # (the server, an SSH session) there is no clipboard to reach
+            # locally, so it sends an OSC 52 escape and the terminal the user
+            # is sitting at takes the copy; inside tmux that needs
+            # `set -g set-clipboard on`.
             function pbcopy() {
-              local content
-              content="$(${getExe pkgs.bat} --plain "$@" 2>/dev/null || cat "$@")"
-
-              if command -v ${getExe' pkgs.wl-clipboard "wl-copy"} &>/dev/null; then
-                echo -n "$content" | ${getExe' pkgs.wl-clipboard "wl-copy"}
-                return $?
+              if [[ -n $WAYLAND_DISPLAY ]]; then
+                cat -- "$@" | ${getExe' pkgs.wl-clipboard "wl-copy"}
+              elif [[ -w /dev/tty ]]; then
+                printf '\e]52;c;%s\a' "$(cat -- "$@" | ${getExe' pkgs.coreutils "base64"} -w0)" > /dev/tty
+              else
+                echo "pbcopy: no Wayland session and no terminal to copy through" >&2
+                return 1
               fi
-
-              if ${getExe pkgs.xclip} -version &>/dev/null 2>&1; then
-                echo -n "$content" | ${getExe pkgs.xclip} -selection clipboard
-                return $?
-              fi
-
-              if ${getExe pkgs.xsel} --version &>/dev/null 2>&1; then
-                echo -n "$content" | ${getExe pkgs.xsel} -ib
-                return $?
-              fi
-
-              echo "pbcopy: No clipboard utility found (wl-clipboard, xclip, or xsel)" >&2
-              return 1
             }
           ''}
         '';
