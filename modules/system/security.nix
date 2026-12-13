@@ -15,6 +15,12 @@
   # Credentials, ragenix secrets, NAS/HAOS mounts, /etc/shadow, the
   # NixOS source tree (contains SSH pubkeys, hostnames, MQTT URLs).
   #
+  # A plain `deny` is silent: the access fails and nothing is logged, so the
+  # desktop notifier (apparmor-notify below) never hears of it. The credential
+  # rules are therefore `audit deny` — an app reaching for ~/.ssh or a ragenix
+  # secret is exactly the event worth a log line and a notification. /mnt and
+  # /etc/nixos stay silent: they are broad, and scanned for harmless reasons.
+  #
   # A `deny` can't be carved back open by a later allow, so the few exceptions
   # an app genuinely needs are taken out of the block itself:
   #   - readableSecrets: ragenix secret names the app reads by design (Chrome's
@@ -34,39 +40,39 @@
     secretRules =
       if readableSecrets == []
       then ''
-        deny /run/agenix/** rwx,
-        deny ${config.age.secretsMountPoint}/** rwx,
+        audit deny /run/agenix/** rwx,
+        audit deny ${config.age.secretsMountPoint}/** rwx,
       ''
       else
         ''
-          deny ${config.age.secretsMountPoint}/*/ r,
+          audit deny ${config.age.secretsMountPoint}/*/ r,
         ''
         + lib.concatMapStrings (name: ''
-          deny "${config.age.secretsMountPoint}/*/${name}" rwx,
+          audit deny "${config.age.secretsMountPoint}/*/${name}" rwx,
         '')
         deniedSecrets;
   in
     ''
-      deny @{HOME}/.ssh/** rwx,
-      deny @{HOME}/.ssh/ rwx,
-      deny @{HOME}/.gnupg/** rwx,
-      deny @{HOME}/.gnupg/ rwx,
-      deny @{HOME}/.config/git/** rwx,
-      deny @{HOME}/.gitconfig rwx,
+      audit deny @{HOME}/.ssh/** rwx,
+      audit deny @{HOME}/.ssh/ rwx,
+      audit deny @{HOME}/.gnupg/** rwx,
+      audit deny @{HOME}/.gnupg/ rwx,
+      audit deny @{HOME}/.config/git/** rwx,
+      audit deny @{HOME}/.gitconfig rwx,
     ''
     + lib.optionalString (!allow1Password) ''
-      deny @{HOME}/.config/1Password/** rwx,
-      deny @{HOME}/.local/share/1Password/** rwx,
+      audit deny @{HOME}/.config/1Password/** rwx,
+      audit deny @{HOME}/.local/share/1Password/** rwx,
     ''
     + ''
-      deny @{HOME}/.local/share/kwalletd/** rwx,
-      deny @{HOME}/.local/share/keyrings/** rwx,
-      deny ${config.primaryUser.repoPath}/secrets/** rwx,
+      audit deny @{HOME}/.local/share/kwalletd/** rwx,
+      audit deny @{HOME}/.local/share/keyrings/** rwx,
+      audit deny ${config.primaryUser.repoPath}/secrets/** rwx,
     ''
     + secretRules
     + ''
       deny /mnt/** rwx,
-      deny /etc/shadow rwx,
+      audit deny /etc/shadow rwx,
       deny /etc/nixos/** rwx,
     '';
 
