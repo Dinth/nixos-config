@@ -527,10 +527,6 @@ in {
                 "NightTemperature" = 4800;
               };
             }
-            // lib.optionalAttrs (machineType == "tablet") {
-              # Surface Go internal panel — enable auto-rotation via iio-sensor-proxy
-              "Output-DSI-1"."AutoRotate" = true;
-            }
             # KWin runs exactly one input method, and the on-screen keyboard is
             # one: on the tablet the slot goes to Plasma Keyboard, so text can
             # be typed with the Type Cover off. Where inputMethod.enable is set
@@ -607,15 +603,10 @@ in {
             // lib.optionalAttrs (machineType == "tablet") {
               "Mouse"."cursorSize" = 36;
             };
-          "kded6rc" =
-            {
-              "Module-browserintegrationreminder"."autoload" = false;
-              "Module-device_automounter"."autoload" = false;
-            }
-            // lib.optionalAttrs (machineType == "tablet") {
-              # Enable orientation sensor kded module for screen auto-rotation
-              "Module-orientationsensor"."autoload" = true;
-            };
+          "kded6rc" = {
+            "Module-browserintegrationreminder"."autoload" = false;
+            "Module-device_automounter"."autoload" = false;
+          };
           # Dolphin searches through Baloo (dolphinrc Search.SearchTool below),
           # so indexing is pinned on here rather than left to the default.
           "baloofilerc"."Basic Settings"."Indexing-Enabled" = true;
