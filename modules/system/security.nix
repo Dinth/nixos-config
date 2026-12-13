@@ -30,10 +30,13 @@
   #     data dirs there would deny them to the bridge as well.
   #   - allowClaude: same story for Claude Code's browser bridge, a native
   #     messaging host under ~/.claude that Chrome starts.
+  #   - gameLibrary: a directory under /mnt the game launchers install from
+  #     (the GOG installers on the NAS). The rest of /mnt stays denied.
   apparmorDenySecrets = {
     readableSecrets ? [],
     allow1Password ? false,
     allowClaude ? false,
+    gameLibrary ? null,
   }: let
     # agenix decrypts each secret to <secretsMountPoint>/<generation>/<name>
     # and points /run/agenix/<name> at it with a symlink. AppArmor mediates
@@ -97,11 +100,36 @@
       audit deny @{HOME}/.1password/agent.sock rw,
     ''
     + secretRules
+    + (
+      if gameLibrary == null
+      then "deny /mnt/** rwx,\n"
+      else apparmorDenyTreeExcept "/mnt" gameLibrary
+    )
     + ''
-      deny /mnt/** rwx,
       audit deny /etc/shadow rwx,
       deny /etc/nixos/** rwx,
     '';
+
+  # Deny everything under `root` except the subtree `keep`. AppArmor has no
+  # "all but this" and a deny cannot be re-opened, so this spells the
+  # exception out one character at a time: for /mnt and /mnt/omv/Games it
+  # emits /mnt/[^o]**, /mnt/o[^m]**, /mnt/om[^v]**, /mnt/omv[^/]**, … and
+  # finally /mnt/omv/Games[^/]**. A path survives only if it is a prefix of
+  # `keep` or lies below it. Falls back to denying all of `root` when `keep`
+  # is elsewhere or has characters that are special inside a [...] class.
+  apparmorDenyTreeExcept = root: keep: let
+    rel = lib.removePrefix "${root}/" keep;
+    safe = lib.hasPrefix "${root}/" keep && !(lib.hasSuffix "/" rel) && builtins.match "[A-Za-z0-9_./-]+" rel != null;
+    rule = prefix: char: "deny ${root}/${prefix}[^${char}]** rwx,\n";
+  in
+    if !safe
+    then "deny ${root}/** rwx,\n"
+    else
+      lib.concatStrings (lib.imap0 (i: char: rule (lib.substring 0 i rel) char) (lib.stringToCharacters rel))
+      + rule rel "/";
+
+  # Where the game launchers read installers from (modules/system/gaming).
+  gameLibrary = config.gaming.engines.gogLibrary or null;
 
   # Block 2: other browsers' profile dirs. Skipped in google-chrome's
   # own profile (it obviously needs to read its own data).
@@ -462,6 +490,9 @@ in {
         # "disconnected path" that /** never matches — without the flag bwrap
         # dies with "setting up uid map: Permission denied".
         #
+        # /mnt is denied except the GOG installer directory on the NAS
+        # (gameLibrary), which Lutris, Heroic and Wine install from.
+        #
         # `ix` on `/** rwlkmix` makes child processes (Proton, game .exe
         # under Wine, Steam Runtime helpers) inherit this profile, so we
         # don't need to enumerate every game binary.
@@ -473,49 +504,49 @@ in {
 
             profile games-steam /nix/store/*-steam-*/bin/steam flags=(enforce, attach_disconnected) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-lutris /nix/store/*-lutris-*/bin/lutris flags=(enforce, attach_disconnected) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-wine /nix/store/*-wine-*/bin/wine flags=(enforce, attach_disconnected) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-wine64 /nix/store/*-wine-*/bin/wine64 flags=(enforce, attach_disconnected) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-wineserver /nix/store/*-wine-*/bin/wineserver flags=(enforce, attach_disconnected) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-gamescope /nix/store/*-gamescope-*/bin/gamescope flags=(enforce, attach_disconnected) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-heroic /nix/store/*-heroic-unwrapped-*/bin/heroic flags=(enforce, attach_disconnected) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
