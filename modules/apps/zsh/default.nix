@@ -160,11 +160,13 @@ in {
             echo ""
             echo "--- FILE CONTENTS ---"
             echo ""
+            # The file name is passed to sh as an argument ($1), never pasted
+            # into the script text, so quotes in a name cannot break out of it.
             ${getExe pkgs.findutils} "$target" -type f \
               -not -path '*/.git/*' \
               -not -path '*/node_modules/*' \
               -not -path '*/flake.lock' \
-              -exec sh -c "echo '--- FILE: {} ---'; ${getExe pkgs.bat} --plain '{}' 2>/dev/null || cat '{}'" sh \;
+              -exec sh -c 'printf "%s\n" "--- FILE: $1 ---"; ${getExe pkgs.bat} --plain -- "$1" 2>/dev/null || cat -- "$1"' sh {} \;
           }
 
 
