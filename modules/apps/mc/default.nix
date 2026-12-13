@@ -215,11 +215,11 @@
 
     + t r
     x       Extract archive here
-            ${lib.getExe' pkgs.unar "unar"} -D -f %f
+            ${lib.getExe' pkgs.unar "unar"} -D -r %f
 
     + t r
     X       Extract archive into a subdirectory
-            ${lib.getExe' pkgs.unar "unar"} -f %f
+            ${lib.getExe' pkgs.unar "unar"} -r %f
 
     + t t | t r
     z       Compress selection to tar.zst
@@ -251,6 +251,30 @@
 
     u       Disk usage here, largest first
             %view{ascii} du -sh %d/* 2>/dev/null | sort -rh
+
+    d       Browse disk usage here (gdu)
+            ${lib.getExe pkgs.gdu} %d
+
+    l       lazygit here
+            ${lib.getExe pkgs.lazygit} -p %d
+
+    + t r & T r
+    D       Structural diff against the file in the other panel (difft)
+            ${lib.getExe pkgs.difftastic} %f %D/%F | less -R
+
+    + f \.ya?ml$ & t r
+    y       Lint this YAML file (yamllint)
+            %view{ascii} ${lib.getExe pkgs.yamllint} %f
+    ${lib.optionalString (config.docker.enable or false) ''
+
+      + f (docker-)?compose\.ya?ml$ & t r
+      c       Compose: show the resolved config
+              %view{ascii} docker compose -f %f config
+
+      + f (docker-)?compose\.ya?ml$ & t r
+      C       Compose: up -d
+              docker compose -f %f up -d
+    ''}
   '';
 
   # Ctrl-\ hotlist. mc speaks sh:// (FISH over SSH) natively, so the remote
@@ -258,16 +282,26 @@
   # Managing this declaratively means the interactive "Add to hotlist" can no
   # longer write to it — save_hotlist() fopen()s the file and it is a read-only
   # store symlink — so new bookmarks belong in this list.
+  # Mount entries only on hosts that mount the share (network-mounts).
+  networkMounts = config.services.networkMounts or {};
+  omvMounted = (networkMounts.enable or false) && (networkMounts.sftp.omv or false);
+  haosMounted = (networkMounts.enable or false) && (networkMounts.smb.haosConfig or false);
   mcHotlist = pkgs.writeText "hotlist" ''
     GROUP "NixOS"
         ENTRY "nixos-config" URL "${config.primaryUser.repoPath}"
         ENTRY "current system" URL "/run/current-system"
     ENDGROUP
-    GROUP "Mounts"
+    ${lib.optionalString (omvMounted || haosMounted) ''
+      GROUP "Mounts"
+      ${lib.optionalString omvMounted ''
         ENTRY "omv Data" URL "/mnt/omv/Data"
         ENTRY "omv opt/docker" URL "/mnt/omv/opt/docker"
+      ''}
+      ${lib.optionalString haosMounted ''
         ENTRY "Home Assistant config" URL "/mnt/haos"
-    ENDGROUP
+      ''}
+      ENDGROUP
+    ''}
     GROUP "Hosts (SSH)"
         ENTRY "omv 10.10.1.13 opt/docker" URL "sh://root@10.10.1.13/opt/docker"
         ENTRY "omv 10.10.1.13 /" URL "sh://root@10.10.1.13/"
@@ -362,7 +396,10 @@
           pause_after_run = 2;
           mouse_repeat_rate = 100;
           double_click_speed = 250;
-          old_esc_mode_timeout = 1000000;
+          # Microseconds mc waits after Esc for the rest of a key sequence.
+          # A whole second made Esc (and Esc-as-Alt) feel stuck; 0.3 s is
+          # still plenty for escape sequences arriving over SSH.
+          old_esc_mode_timeout = 300000;
           max_dirt_limit = 10;
           num_history_items_recorded = 60;
           vfs_timeout = 60;
