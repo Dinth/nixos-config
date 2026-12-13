@@ -7,11 +7,30 @@
   inherit (lib) mkIf getExe;
   cfg = config.cli;
   primaryUsername = config.primaryUser.name;
-  # One exclude list for every fd-backed fzf source below.
-  fdSearch = "${getExe pkgs.fd} --hidden -E .git -E node_modules -E __pycache__ -E .venv -E .env -E dist -E build -E .next -E .nuxt";
+  # Directories no search wants to descend into. They live in fd's and
+  # ripgrep's own config (below), so a plain `fd` or `rg` typed at the prompt
+  # or run by an agent skips them as well, not only the fzf pickers. ripgrep
+  # gets the subset that is never source: dist/ and build/ can be real
+  # project directories, and `rg` on its own already honours .gitignore.
+  neverSearched = [".git" "node_modules" "__pycache__" ".venv"];
+  buildOutputs = ["dist" "build" ".next" ".nuxt"];
+  # .env stays fzf-only: the pickers preview files, and that is where a
+  # secrets file should not pop up; `fd .env` on purpose should still work.
+  fdSearch = "${getExe pkgs.fd} --hidden -E .env";
 in {
   config = mkIf cfg.enable {
     home-manager.users.${primaryUsername} = {config, ...}: {
+      # Config only; both binaries come from cli.nix.
+      programs.fd = {
+        enable = true;
+        package = null;
+        ignores = map (d: "${d}/") (neverSearched ++ buildOutputs);
+      };
+      programs.ripgrep = {
+        enable = true;
+        package = null;
+        arguments = map (d: "--glob=!${d}/") neverSearched;
+      };
       catppuccin.fzf = {
         enable = true;
         # flavor inherits the global catppuccin.flavor (set from theme.flavor).
