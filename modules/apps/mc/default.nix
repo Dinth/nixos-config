@@ -402,18 +402,25 @@
           # Left off deliberately: any non-empty value other than "off" turns
           # enca autodetection on and feeds it this string as the language.
           autodetect_codeset = "off";
+          # mc runs `<clipboard_store> <clip file> 2>/dev/null` through the
+          # shell, so the command has to take the file on stdin: without the
+          # trailing "<" wl-copy and pbcopy would copy the file's path. Empty
+          # on a host with no clipboard (mc skips an empty command; null
+          # would be written out as the word "null" and run).
           clipboard_store =
             if isDarwin
-            then "/usr/bin/pbcopy"
+            then "/usr/bin/pbcopy <"
             else if config.graphical.enable or false
-            then "${pkgs.wl-clipboard}/bin/wl-copy"
-            else null;
+            then "${pkgs.wl-clipboard}/bin/wl-copy <"
+            else "";
+          # --no-newline: wl-paste otherwise appends a line break to what it
+          # prints, which would end up in mc's input line.
           clipboard_paste =
             if isDarwin
             then "/usr/bin/pbpaste"
             else if config.graphical.enable or false
-            then "${pkgs.wl-clipboard}/bin/wl-paste"
-            else null;
+            then "${pkgs.wl-clipboard}/bin/wl-paste --no-newline"
+            else "";
         };
         Panels = {
           show_mini_info = true;
