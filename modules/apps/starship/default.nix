@@ -9,19 +9,29 @@
   primaryUsername = config.primaryUser.name;
 
   # 1. Standard config - flat colored segments (no Powerline arrows for Konsole compatibility)
-  normalSettings = lib.mkMerge [
-    (builtins.fromTOML (builtins.readFile
-        "${pkgs.starship}/share/starship/presets/catppuccin-powerline.toml"))
-    {
+  # Laid over the catppuccin-powerline preset (programs.starship.presets
+  # below), which Home Manager merges at build time; reading the preset with
+  # builtins.readFile from the starship store path was an
+  # import-from-derivation, i.e. a build during evaluation.
+  normalSettings = {
       # Preset ships all four palettes (catppuccin_{latte,frappe,macchiato,mocha});
       # follow the system-wide theme.flavor.
       palette = lib.mkForce "catppuccin_${config.theme.flavor}";
 
       # Add NixOS symbol (missing from preset)
-      os.symbols.NixOS = "";
+      os.symbols.NixOS = "";
 
       # Flat format without Powerline arrows (fixes cursor position issues in Konsole)
-      format = lib.mkForce "$os$username$hostname$directory$git_branch$git_status$c$rust$golang$nodejs$php$java$kotlin$haskell$python$conda$nix_shell$time $cmd_duration$line_break$character";
+      #
+      # $git_state shows a rebase/merge/bisect in progress, $jobs the number of
+      # background jobs, $status the exit code of a failed command.
+      format = lib.mkForce "$os$username$hostname$directory$git_branch$git_state$git_status$c$rust$golang$nodejs$php$java$kotlin$haskell$python$conda$nix_shell$time $cmd_duration$jobs$status$line_break$character";
+
+      status = {
+        disabled = false;
+        format = "[$symbol$status]($style) ";
+        symbol = "✘ ";
+      };
 
       # The same prompt is on every host, so over SSH (ssh_only is starship's
       # default) the user segment grows an "on <host>" to tell r230 from the
@@ -36,13 +46,12 @@
       nix_shell = {
         disabled = false;
         format = "[[ $symbol$state ](fg:crust bg:sapphire)]($style)";
-        symbol = " ";
+        symbol = " ";
         style = "bg:sapphire";
         impure_msg = "";
         pure_msg = "pure";
       };
-    }
-  ];
+  };
 
   # 2. MC Config: Structured, Informative, Monochrome
   mcSettings = {
@@ -121,6 +130,7 @@ in {
     home-manager.users.${primaryUsername} = {config, ...}: {
       programs.starship = {
         enable = true;
+        presets = ["catppuccin-powerline"];
         settings = normalSettings;
       };
 
