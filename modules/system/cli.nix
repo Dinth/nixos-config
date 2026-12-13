@@ -31,11 +31,6 @@ in {
         default = false;
         description = "Enable full CLI features.";
       };
-      catppuccin = mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "Enable catppuccin theme for CLI tools.";
-      };
     };
   };
   config = mkIf cfg.enable (lib.mkMerge [

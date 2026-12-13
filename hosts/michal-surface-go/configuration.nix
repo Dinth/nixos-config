@@ -69,18 +69,15 @@
   graphical.enable = true;
   kde.enable = true;
   _1password.enable = true;
-  gaming.enable = false;
   # Game engines only (OpenTTD, VCMI, DamnationX) — touch-friendly,
   # no Wine/Lutris/scx/gamemode on this tablet.
   gaming.engines.enable = true;
-  virtualisation.enable = false;
   logitech.enable = true;
   printers.enable = true;
   agenticAi.enable = true;
   tailscale.enable = true;
   tailscale.authKeyFile = config.age.secrets.tailscale-auth-key.path;
   weechat.enable = true;
-  docker.enable = false;
   yubikey.enable = true;
   # No fcitx5 here: KWin has one input-method slot and on a tablet it goes to
   # the on-screen keyboard (modules/system/kde.nix), so text can be typed with

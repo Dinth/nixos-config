@@ -46,15 +46,6 @@
     };
   };
   cli.enable = true;
-  graphical.enable = false;
-  kde.enable = false;
-  _1password.enable = false;
-  gaming.enable = false;
-  virtualisation.enable = false;
-  logitech.enable = false;
-  amd_gpu.enable = false;
-  printers.enable = false;
-  weechat.enable = false;
   # Headless Proxmox docker VM — the paths ClamAV scans (Downloads,
   # /run/media) don't meaningfully exist here, so the resident ~1.2 GB
   # signature DB and fanotify scanner are pure overhead. Wazuh covers EDR.

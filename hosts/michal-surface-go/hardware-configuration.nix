@@ -222,6 +222,4 @@
     xournalpp # Stylus note-taking; works via iptsd without libwacom
     # libwacom  # Uncomment to test: Surface Pen uses IPTS not Wacom, likely no benefit
   ];
-
-  amd_gpu.enable = false;
 }

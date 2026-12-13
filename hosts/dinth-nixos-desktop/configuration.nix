@@ -75,7 +75,6 @@ in {
   printers.enable = true;
   weechat.enable = true;
   krdp.enable = true; # KDE RDP server sharing the live Plasma session (port 3389, LAN-only)
-  docker.enable = false;
   yubikey.enable = true;
   agenticAi.enable = true;
   # Local inference stack: llama-server (Vulkan/RDNA2) on 127.0.0.1:8080,
