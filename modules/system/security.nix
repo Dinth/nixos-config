@@ -402,7 +402,10 @@ in {
         # auditd recreates audit.log on every rotation as root:root 0600,
         # which would undo the systemd.tmpfiles rules below (they only run at
         # boot) and break the user-session aa-notify that tails this file.
-        log_group = "wheel";
+        # A group of its own rather than wheel: the trail holds every
+        # privileged command line, and wheel is "may use doas", not "may read
+        # the audit log".
+        log_group = "auditlog";
       };
     };
     apparmor = {
@@ -611,17 +614,19 @@ in {
       ];
     };
   };
+  # Readers of /var/log/audit (see security.auditd.settings.log_group).
+  users.groups.auditlog.members = [primaryUsername];
   # Firejail for ad-hoc sandboxing (e.g., firejail --private ./untrusted-binary)
   # No wrapped binaries - AppArmor handles everyday apps
   programs.firejail.enable = true;
   systemd = {
-    # Allow wheel group to read audit logs, so the user-session aa-notify can
-    # tail them. These only run at boot and auditd rewrites the log's
-    # ownership when it starts and on every rotation, so they are the
-    # belt to `security.auditd.settings.log_group = "wheel"`'s braces.
+    # Allow the auditlog group to read audit logs, so the user-session
+    # aa-notify can tail them. These only run at boot and auditd rewrites the
+    # log's ownership when it starts and on every rotation, so they are the
+    # belt to `security.auditd.settings.log_group = "auditlog"`'s braces.
     tmpfiles.rules = [
-      "d /var/log/audit 0750 root wheel - -"
-      "f /var/log/audit/audit.log 0640 root wheel - -"
+      "d /var/log/audit 0750 root auditlog - -"
+      "f /var/log/audit/audit.log 0640 root auditlog - -"
       # lynis-scan writes --report-file here; without the dir the weekly
       # report is silently lost (the service redirects output to /dev/null).
       "d /var/log/lynis 0750 root wheel - -"
