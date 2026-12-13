@@ -20,7 +20,17 @@
 in {
   config = mkIf cfg.enable {
     home-manager.users.${primaryUsername} = {
-      catppuccin.tmux.enable = true;
+      catppuccin.tmux = {
+        enable = true;
+        # The host on the right of the status line, so a tmux on the server
+        # inside a tmux on the desktop can be told apart. Set before the theme
+        # loads (the #{E:...} parts are expanded when the line is drawn), and
+        # before continuum, which appends its save hook to status-right.
+        extraConfig = ''
+          set -g status-right-length 100
+          set -g status-right "#{E:@catppuccin_status_host}#{E:@catppuccin_status_session}"
+        '';
+      };
       programs.tmux = {
         enable = true;
         terminal = "tmux-256color";
@@ -38,7 +48,20 @@ in {
         # appends to status-right when it loads, so it has to load after the
         # catppuccin theme, which sets the status line.
         plugins = lib.mkAfter (with pkgs.tmuxPlugins; [
-          resurrect
+          # prefix Tab: pick any path, URL or word visible in the pane with
+          # fzf and insert or copy it.
+          extrakto
+          {
+            plugin = resurrect;
+            # nvim from Home Manager runs as a store path with --cmd/-u
+            # arguments, so resurrect's default "nvim" entry does not match it,
+            # and restoring that exact command would point at a store path
+            # that may have been collected. ~ matches nvim anywhere in the
+            # command line; ->nvim restores it as plain `nvim`.
+            extraConfig = ''
+              set -g @resurrect-processes '"~nvim->nvim"'
+            '';
+          }
           {
             plugin = continuum;
             extraConfig = ''
