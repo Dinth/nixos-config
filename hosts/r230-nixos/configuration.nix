@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   catppuccin,
   ...
@@ -24,6 +25,34 @@
   # Terminfo for every terminal nixpkgs knows, so SSH sessions from Konsole,
   # kitty, foot, alacritty, ... get working keys and colours here.
   environment.enableAllTerminfo = true;
+
+  # Talks to the Dell iDRACs over the network (this is a VM, so there is no
+  # local IPMI device): ipmitool -I lanplus -H <idrac address> -U <user> sensor
+  environment.systemPackages = [pkgs.ipmitool];
+
+  # iperf3 server, so any workstation can measure its real link speed to the
+  # server: iperf3 -c r230-nixos (-R for the other direction, -u for UDP).
+  # Reachable from the workstation subnets only, TCP and UDP on 5201.
+  services.iperf3.enable = true;
+  networking.firewall = let
+    port = toString config.services.iperf3.port;
+    subnets = config.homeNetwork.workstationSubnets;
+  in {
+    extraCommands = lib.concatMapStrings (net: ''
+      iptables -A nixos-fw -s ${net} -p tcp --dport ${port} -j nixos-fw-accept
+      iptables -A nixos-fw -s ${net} -p udp --dport ${port} -j nixos-fw-accept
+    '')
+    subnets;
+    extraStopCommands = lib.concatMapStrings (net: ''
+      iptables -D nixos-fw -s ${net} -p tcp --dport ${port} -j nixos-fw-accept || true
+      iptables -D nixos-fw -s ${net} -p udp --dport ${port} -j nixos-fw-accept || true
+    '')
+    subnets;
+    extraInputRules = lib.concatMapStrings (net: ''
+      ip saddr ${net} meta l4proto { tcp, udp } th dport ${port} accept
+    '')
+    subnets;
+  };
 
   # TRIM for thin-provisioned Proxmox disks
   services.fstrim.enable = true;

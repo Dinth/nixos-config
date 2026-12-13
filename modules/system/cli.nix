@@ -44,6 +44,9 @@ in {
           ripgrep # Modern replacement for 'grep' - extremely fast recursive search
           fzf # Command-line fuzzy finder - essential for history search and file navigation
           jq # Lightweight and flexible command-line JSON processor
+          jless # Scroll through big JSON in the terminal, folding sections open and shut
+          gron # Flatten JSON to one line per value, so plain grep can search it
+          jnv # Build a jq query interactively, seeing the result as you type
 
           # -- System Monitoring --
           btopPackage # Resource monitor (CPU, Mem, Net) with specific support for AMD GPUs
@@ -61,6 +64,10 @@ in {
           trippy # Network diagnostic tool (combines traceroute and ping in a TUI)
           openssl # TLS/crypto toolkit (s_client, x509 inspection, key/cert generation)
           mosquitto # mosquitto_sub / mosquitto_pub for MQTT debugging (the broker in the same package is not enabled)
+          mqttui # Live view of the MQTT broker: every topic and message as it arrives
+          iperf3 # Real network speed between two machines (iperf3 -c r230-nixos; the server runs there)
+          testssl # Audit a site's HTTPS: certificate, protocols, weak ciphers (testssl.sh <host>)
+          smartmontools # Disk health by hand: smartctl -a /dev/nvme0n1
 
           # -- General Utilities --
           difftastic # Structural diff tool that compares code logic, not just text lines
@@ -81,6 +88,8 @@ in {
 
           # -- Development --
           python3 # Python interpreter
+          nurl # Print the fetcher + hash for a source: nurl https://github.com/owner/repo v1.2
+          hyperfine # Time commands properly: repeated runs, mean and spread, comparisons
         ]
         # Linux-only (procfs/sysfs/ACPI/PCI/USB); macOS has its own equivalents
         # (and ships the BSD nc that netcat-openbsd is a port of).
@@ -97,6 +106,7 @@ in {
           tcpdump # Packet capture on the command line (run with sudo)
           termshark # Terminal UI over tshark: Wireshark-style inspection, also over SSH
           ethtool # Network card details: driver in use (ethtool -i), link speed, offloads
+          whois # Who owns a domain or IP address (macOS has its own)
         ];
       # Single source of truth — zsh.nix used to redeclare cat/ls/tree with
       # different flags, so the effective alias depended on which file was
