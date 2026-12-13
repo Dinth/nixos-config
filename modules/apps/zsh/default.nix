@@ -130,10 +130,16 @@ in {
           _zcompdump_stale=( $_zcompdump(N.mh+24) )
           if [[ ! -f $_zcompdump ]] || (( $#_zcompdump_stale )); then
             compinit -d "$_zcompdump"
+            # compinit only rewrites the dump when the set of completion files
+            # changed, so an unchanged dump kept its old timestamp and every
+            # shell after the first day took this slow path. Mark it checked.
+            touch "$_zcompdump"
           else
             compinit -C -d "$_zcompdump"
           fi
-          if [[ $_zcompdump -nt $_zcompdump.zwc ]]; then
+          # zsh's -nt is false when the second file does not exist, so the
+          # compiled copy was never made the first time.
+          if [[ ! -f $_zcompdump.zwc || $_zcompdump -nt $_zcompdump.zwc ]]; then
             zcompile "$_zcompdump" 2>/dev/null
           fi
           unset _zcompdump _zcompdump_stale
