@@ -22,9 +22,18 @@
       // Where to ship the logs. external_labels applies `host` to every stream
       // this instance writes — journal and Docker alike — so neither source
       // needs a host rule of its own.
+      //
+      // max_backoff_retries = 0 means "keep retrying". The default is 10 tries
+      // with a backoff capped at 5 minutes, after which the batch is thrown
+      // away, so any Loki outage longer than about 8 minutes (a NAS reboot,
+      // an update) left a hole in the logs. While a batch is being retried
+      // nothing new is read, so the journal cursor and the Docker log offsets
+      // stay where they are and shipping resumes from there; journald's own
+      // retention is the buffer.
       loki.write "omv_loki" {
         endpoint {
           url = "${cfg.lokiUrl}"
+          max_backoff_retries = 0
         }
         external_labels = {
           host = "${config.networking.hostName}",
