@@ -214,6 +214,8 @@ in {
           "lspclientplugin" = true;
           "katekonsoleplugin" = true;
           "formatplugin" = true;
+          # Colours matching brackets; uses the ColoredBrackets palette above.
+          "rainbowparens" = true;
         };
         "KTextEditor Document" = {
           "Allow End of Line Detection" = true;
