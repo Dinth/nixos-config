@@ -150,6 +150,24 @@ in {
 
           autoload -Uz add-zsh-hook
 
+          # Editing keys the default keymap lacks. Ctrl+Left/Right move by
+          # word, Ctrl+Backspace/Delete delete one, Up/Down walk only the
+          # history lines that start with what is already typed, and Ctrl+X
+          # Ctrl+E opens the current line in $EDITOR.
+          bindkey '^[[1;5D' backward-word
+          bindkey '^[[1;5C' forward-word
+          bindkey '^H' backward-kill-word
+          bindkey '^[[3;5~' kill-word
+          autoload -Uz up-line-or-beginning-search down-line-or-beginning-search edit-command-line
+          zle -N up-line-or-beginning-search
+          zle -N down-line-or-beginning-search
+          zle -N edit-command-line
+          bindkey '^[[A' up-line-or-beginning-search
+          bindkey '^[OA' up-line-or-beginning-search
+          bindkey '^[[B' down-line-or-beginning-search
+          bindkey '^[OB' down-line-or-beginning-search
+          bindkey '^X^E' edit-command-line
+
           setopt AUTO_PUSHD PUSHD_SILENT PUSHD_TO_HOME PUSHD_IGNORE_DUPS PUSHD_MINUS
 
           function lscontent() {
