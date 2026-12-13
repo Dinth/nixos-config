@@ -136,7 +136,13 @@ in {
 
           -- Function-key hint bar (tabline, mimicking mcedit's bottom keybar)
           vim.opt.showtabline = 2
-          vim.opt.tabline = '%#TabLine#  F2:Save  F3:Mark  F4:Replace  F7:Search  F8:Delete  F9:Cmd  F10:Quit  %#TabLineFill#'
+          vim.opt.tabline = '%#TabLine#  F2:Save  F3:Mark  F4:Replace  F5:Copy  F6:Move  F7:Search  F8:Delete  F9:Cmd  F10:Quit  %#TabLineFill#'
+
+          -- Shift+arrows select, as in mcedit: in insert mode they start a
+          -- selection in which typing replaces the text, and an unshifted
+          -- arrow ends it and goes back to typing.
+          vim.opt.keymodel   = { 'startsel', 'stopsel' }
+          vim.opt.selectmode = { 'key' }
 
           -- Editing (mirrors mc editor settings: tab=2, fill with spaces)
           vim.opt.tabstop     = 2
@@ -219,6 +225,15 @@ in {
               end
             end,
           })
+          -- `nvim` with no file opens an empty buffer that neither event above
+          -- fires for; start that one in insert mode too.
+          vim.api.nvim_create_autocmd('VimEnter', {
+            callback = function()
+              if vim.fn.argc() == 0 and vim.bo.buftype == "" and vim.fn.expand('%') == "" then
+                vim.cmd('startinsert')
+              end
+            end,
+          })
 
           -- ============================================================
           -- Key bindings  (mcedit function-key layout)
@@ -230,8 +245,21 @@ in {
             vim.api.nvim_echo({ { msg, hl or 'ModeMsg' } }, false, {})
           end
 
+          -- The mcedit keys below all leave the user typing, wherever they
+          -- were pressed: an mcedit user has no reason to know normal mode.
+          local function back_to_insert()
+            vim.schedule(function()
+              if vim.bo.modifiable and not vim.bo.readonly then vim.cmd('startinsert') end
+            end)
+          end
+
           -- Save the current buffer, prompting for a name if it's unnamed.
+          -- Nix files are formatted first by the language server (nil, which
+          -- runs alejandra), the same formatter `nix fmt` uses.
           local function save_file()
+            if vim.bo.filetype == 'nix' and #vim.lsp.get_clients({ bufnr = 0, name = 'nil_ls' }) > 0 then
+              pcall(vim.lsp.buf.format, { name = 'nil_ls', async = false, timeout_ms = 3000 })
+            end
             if vim.fn.expand('%') == "" then
               local name = vim.fn.input('Save as: ', "", 'file')
               if name == "" then return end
@@ -255,12 +283,19 @@ in {
           -- F2: Save (with explicit feedback so it works the same in insert mode)
           vim.keymap.set({ 'n', 'i', 'v' }, '<F2>', save_file, opts)
 
-          -- Shift-F2: Save as
+          -- Shift-F2: Save as (the name is escaped, so spaces, % and # in it
+          -- are taken literally)
           vim.keymap.set({ 'n', 'i' }, '<S-F2>', function()
-            vim.cmd('stopinsert')
             local name = vim.fn.input('Save as: ', vim.fn.expand('%'), 'file')
-            if name ~= "" then vim.cmd('saveas ' .. name) end
-            vim.cmd('startinsert')
+            if name ~= "" then
+              local ok, err = pcall(vim.cmd, 'saveas ' .. vim.fn.fnameescape(name))
+              if ok then
+                echo_msg('  Saved as: ' .. vim.fn.expand('%'))
+              else
+                echo_msg('  Save failed: ' .. tostring(err), 'ErrorMsg')
+              end
+            end
+            back_to_insert()
           end, opts)
 
           -- F3: Toggle block marking (visual mode on / off)
@@ -272,29 +307,46 @@ in {
           vim.keymap.set('i', '<S-F3>', '<Esc><C-v>', opts)
           vim.keymap.set('n', '<S-F3>', '<C-v>',      opts)
 
-          -- F4: Find and replace (interactive, like mcedit's Replace dialog)
+          -- F4: Find and replace (interactive, like mcedit's Replace dialog).
+          -- Both strings are literal text: \V turns off every pattern
+          -- character in the search, and & and ~ are escaped in the
+          -- replacement, where they would otherwise insert the match.
           vim.keymap.set({ 'n', 'i' }, '<F4>', function()
-            vim.cmd('stopinsert')
             local search = vim.fn.input('Search: ')
-            if search == "" then vim.cmd('startinsert') return end
+            if search == "" then back_to_insert() return end
             local replace = vim.fn.input('Replace with: ')
             local esc_s = vim.fn.escape(search,  '/\\')
-            local esc_r = vim.fn.escape(replace, '/\\')
-            pcall(function() vim.cmd(string.format('%%s/%s/%s/gc', esc_s, esc_r)) end)
-            vim.cmd('startinsert')
+            local esc_r = vim.fn.escape(replace, '/\\&~')
+            pcall(vim.cmd, string.format('%%s/\\V%s/%s/gc', esc_s, esc_r))
+            back_to_insert()
           end, opts)
 
-          -- F5: Copy selection to system clipboard
-          vim.keymap.set('v', '<F5>', '"+y',                   opts)
+          -- F5 / Ctrl+Ins: Copy selection to system clipboard
+          vim.keymap.set('v', '<F5>', '"+yi',                  opts)
           vim.keymap.set('n', '<F5>', '"+yy',                  opts)
+          vim.keymap.set('v', '<C-Insert>', '"+yi',            opts)
 
-          -- F6: Move / cut selection
-          vim.keymap.set('v', '<F6>', '"+d', opts)
+          -- F6 / Shift+Del: Move / cut selection
+          vim.keymap.set('v', '<F6>', '"+di', opts)
+          vim.keymap.set('v', '<S-Del>', '"+di', opts)
 
-          -- F7: Find (search)
+          -- Shift+Ins: Paste from the clipboard (Ctrl+R Ctrl+O inserts the
+          -- text as it is, without re-indenting it)
+          vim.keymap.set('i', '<S-Insert>', '<C-r><C-o>+', opts)
+          vim.keymap.set('n', '<S-Insert>', '"+P',         opts)
+
+          -- F7: Find (search). Asked for here rather than by dropping into
+          -- vim's / prompt, which ends in normal mode.
           vim.keymap.set({ 'n', 'i' }, '<F7>', function()
-            vim.cmd('stopinsert')
-            vim.fn.feedkeys('/', 'n')
+            local pat = vim.fn.input('Search: ')
+            if pat ~= "" then
+              vim.fn.setreg('/', '\\V' .. vim.fn.escape(pat, '\\'))
+              vim.opt.hlsearch = true
+              if vim.fn.search(vim.fn.getreg('/'), 'w') == 0 then
+                echo_msg('  Not found: ' .. pat, 'WarningMsg')
+              end
+            end
+            back_to_insert()
           end, opts)
 
           -- Shift-F7: Find next
@@ -303,21 +355,29 @@ in {
           -- F8: Delete line or selection
           vim.keymap.set('n', '<F8>', '<Cmd>normal! dd<CR>', opts)
           vim.keymap.set('i', '<F8>', '<Cmd>normal! dd<CR>', opts)
-          vim.keymap.set('v', '<F8>', 'd',                   opts)
+          vim.keymap.set('v', '<F8>', 'di',                  opts)
 
-          -- F9: Open command line (mcedit menu equivalent)
+          -- F9: Run a command (mcedit menu equivalent), then back to typing
           vim.keymap.set({ 'n', 'i' }, '<F9>', function()
-            vim.cmd('stopinsert')
-            vim.fn.feedkeys(':', 'n')
+            local cmd = vim.fn.input(':', "", 'command')
+            if cmd ~= "" then
+              local ok, err = pcall(vim.cmd, cmd)
+              if not ok then echo_msg('  ' .. tostring(err), 'ErrorMsg') end
+            end
+            back_to_insert()
           end, opts)
 
-          -- F10: Quit with unsaved-changes prompt
+          -- F10: Quit with unsaved-changes prompt. Yes goes through save_file,
+          -- so an unnamed buffer asks for a name instead of failing.
           vim.keymap.set({ 'n', 'i', 'v' }, '<F10>', function()
-            vim.cmd('stopinsert')
             if vim.bo.modified then
               local choice = vim.fn.confirm('File modified. Save before quitting?', '&Yes\n&No\n&Cancel', 1)
-              if     choice == 1 then vim.cmd('wq')
-              elseif choice == 2 then vim.cmd('q!') end
+              if choice == 1 then
+                save_file()
+                if not vim.bo.modified then vim.cmd('q') end
+              elseif choice == 2 then
+                vim.cmd('q!')
+              end
             else
               vim.cmd('q')
             end
@@ -326,9 +386,11 @@ in {
           -- Ctrl+S: Save
           vim.keymap.set({ 'n', 'i', 'v' }, '<C-s>', save_file, opts)
 
-          -- Ctrl+Z: Undo (mcedit)
+          -- Ctrl+Z: Undo, Alt+R: Redo (mcedit)
           vim.keymap.set('n', '<C-z>', 'u',      opts)
           vim.keymap.set('i', '<C-z>', '<C-o>u', opts)
+          vim.keymap.set('n', '<M-r>', '<C-r>',      opts)
+          vim.keymap.set('i', '<M-r>', '<C-o><C-r>', opts)
 
           -- Ctrl+Y: Delete current line (mcedit)
           vim.keymap.set('n', '<C-y>', '<Cmd>normal! dd<CR>', opts)
@@ -336,7 +398,7 @@ in {
 
           -- Ctrl+K: Cut to end of line (mcedit)
           vim.keymap.set('n', '<C-k>', 'D',      opts)
-          vim.keymap.set('i', '<C-k>', '<Esc>D', opts)
+          vim.keymap.set('i', '<C-k>', '<C-o>D', opts)
 
           -- Ctrl+A / Ctrl+E: Line start / end
           vim.keymap.set('i', '<C-a>', '<Home>', opts)
