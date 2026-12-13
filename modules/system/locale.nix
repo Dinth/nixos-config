@@ -3,6 +3,7 @@
   lib,
   pkgs,
   isDarwin,
+  machineType ? "",
   ...
 }: {
   config = lib.mkMerge [
@@ -12,7 +13,14 @@
       # Not on macOS: nix-darwin would run `systemsetup -settimezone` on every
       # switch, resetting a travelling laptop to London. macOS sets its time
       # zone from its location instead.
-      time.timeZone = "Europe/London";
+      # The tablet travels, so it follows its location instead:
+      # automatic-timezoned asks geoclue where it is and sets the zone through
+      # timedated (the module itself sets time.timeZone = null, so no fixed
+      # zone may be defined next to it). geoclue locates by sending the
+      # Wi-Fi access points in range to its provider, api.beacondb.net by
+      # default (services.geoclue2.geoProviderUrl).
+      time.timeZone = lib.mkIf (machineType != "tablet") "Europe/London";
+      services.automatic-timezoned.enable = machineType == "tablet";
       i18n.defaultLocale = "en_GB.UTF-8";
       i18n.extraLocaleSettings = {
         LC_ADDRESS = "en_GB.UTF-8";
