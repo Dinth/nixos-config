@@ -71,6 +71,14 @@
           case-insensitively.
         '';
       };
+      lowercase = mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Lower-case every name taken from the installer, for an engine that
+          only finds its files spelled that way (Arx Libertatis).
+        '';
+      };
       seed = mkOption {
         type = lib.types.attrsOf lib.types.str;
         default = {};
@@ -129,13 +137,16 @@
   '';
 in {
   imports = [
+    ./arx-libertatis.nix
     ./corsixth.nix
     ./daggerfall
     ./diablo
+    ./fheroes2.nix
     ./openmw
     ./openswos
     ./opentyrian
     ./openttd.nix
+    ./openxcom3d
     ./rpg
     ./vcmi
   ];
@@ -146,12 +157,14 @@ in {
       default = config.gaming.enable;
       defaultText = lib.literalExpression "config.gaming.enable";
       description = ''
-        Game engines (OpenTTD, VCMI, DamnationX/DevilutionX, OpenTyrian, OpenSWOS, CorsixTH) and
+        Game engines (OpenTTD, VCMI, DamnationX/DevilutionX, OpenTyrian, OpenSWOS, CorsixTH,
+        fheroes2) and
         the GOG data import that feeds them. Separate from `gaming.enable` so light
         hosts (the tablet) get these without Wine/Lutris/scx/gamemode. Each
         engine also has its own `gaming.engines.<name>.enable`: on by default
         for those, and following `gaming.enable` for the heavier ones (OpenMW,
-        Daggerfall Unity, the Fallout/Arcanum/Gothic engines).
+        Daggerfall Unity, the Fallout/Arcanum/Gothic engines, Arx Libertatis,
+        OpenXcom3D).
       '';
     };
     gogLibrary = mkOption {
