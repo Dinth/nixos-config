@@ -236,6 +236,28 @@ in {
               idleTimeout = 300;
             };
           };
+          # PowerDevil switches to a third profile below the low-battery
+          # level. Left undeclared it falls back to its defaults, i.e. a plain
+          # suspend on lid close with no hibernate behind it, exactly when
+          # there is least charge left to sit asleep on. Same actions as on
+          # battery, shorter timeouts.
+          lowBattery = {
+            powerButtonAction = "sleep";
+            whenLaptopLidClosed = "sleep";
+            whenSleepingEnter = "standbyThenHibernate";
+            dimDisplay = {
+              enable = true;
+              idleTimeout = 30;
+            };
+            turnOffDisplay = {
+              idleTimeout = 60;
+              idleTimeoutWhenLocked = 30;
+            };
+            autoSuspend = {
+              action = "sleep";
+              idleTimeout = 120;
+            };
+          };
         };
         spectacle.shortcuts = {
           captureRectangularRegion = "Meta+$";
