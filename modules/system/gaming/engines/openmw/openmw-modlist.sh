@@ -91,14 +91,22 @@ EOF
   # The download cache is mirrored on the NAS: restore it first (a fresh
   # install then needs no Nexus clicks), and copy new downloads back.
   local cache="${XDG_CACHE_HOME:-$HOME/.cache}/umomwd/archive-cache"
+  # Both directions are best effort, and the copy-back runs even when the
+  # install fails, so what was downloaded before the failure is kept.
   if [ -d "$MIRROR" ]; then
     mkdir -p "$cache"
-    rsync -rt --ignore-existing "$MIRROR"/ "$cache"/
+    rsync -rt --ignore-existing --exclude='*.part' "$MIRROR"/ "$cache"/ ||
+      echo "warning: could not restore downloads from $MIRROR" >&2
   fi
-  umo install --sync "$list"
+  local umo_status=0
+  umo install --sync "$list" || umo_status=$?
   if [ -d "$MIRROR" ]; then
-    rsync -rt --ignore-existing "$cache"/ "$MIRROR"/ ||
+    rsync -rt --ignore-existing --exclude='*.part' "$cache"/ "$MIRROR"/ ||
       echo "warning: could not copy new downloads to $MIRROR" >&2
+  fi
+  if [ "$umo_status" -ne 0 ]; then
+    echo "error: umo install failed (exit $umo_status)" >&2
+    return "$umo_status"
   fi
   # umo has copied the --batch downloads into its cache by now.
   momw-batch cleanup "$list" || echo "warning: could not tidy ~/Downloads" >&2

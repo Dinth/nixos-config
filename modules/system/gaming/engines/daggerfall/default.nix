@@ -142,10 +142,13 @@
         exec python3 ${./dfu-mods.py} "$@"
       fi
       mkdir -p "$cache"
-      rsync -rt --ignore-existing "$mirror"/ "$cache"/
+      # Both directions are best effort: a NAS hiccup costs only re-downloads,
+      # and an unfinished .part is never copied either way.
+      rsync -rt --ignore-existing --exclude='*.part' "$mirror"/ "$cache"/ ||
+        echo "dfu-mods: could not restore archives from $mirror" >&2
       status=0
       python3 ${./dfu-mods.py} "$@" || status=$?
-      rsync -rt --ignore-existing "$cache"/ "$mirror"/ ||
+      rsync -rt --ignore-existing --exclude='*.part' "$cache"/ "$mirror"/ ||
         echo "dfu-mods: could not copy new archives to $mirror" >&2
       exit "$status"
     '';
