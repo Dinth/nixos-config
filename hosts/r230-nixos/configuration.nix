@@ -21,6 +21,10 @@
   # Disable systemd-resolved DNS stub listener so AdGuard Home can bind port 53
   services.resolved.settings.Resolve.DNSStubListener = "no";
 
+  # Terminfo for every terminal nixpkgs knows, so SSH sessions from Konsole,
+  # kitty, foot, alacritty, ... get working keys and colours here.
+  environment.enableAllTerminfo = true;
+
   # TRIM for thin-provisioned Proxmox disks
   services.fstrim.enable = true;
 
