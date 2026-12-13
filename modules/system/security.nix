@@ -642,8 +642,9 @@ in {
   # Readers of /var/log/audit (see security.auditd.settings.log_group).
   users.groups.auditlog.members = [primaryUsername];
   # Firejail for ad-hoc sandboxing (e.g., firejail --private ./untrusted-binary)
-  # No wrapped binaries - AppArmor handles everyday apps
-  programs.firejail.enable = true;
+  # No wrapped binaries - AppArmor handles everyday apps. It is a setuid-root
+  # binary, so it stays off the server, where nothing untrusted is run by hand.
+  programs.firejail.enable = machineType != "server";
   systemd = {
     # Allow the auditlog group to read audit logs, so the user-session
     # aa-notify can tail them. These only run at boot and auditd rewrites the
