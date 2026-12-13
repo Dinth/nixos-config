@@ -15,13 +15,23 @@
   themeFlavor = config.theme.flavor;
 in {
   config = mkIf cfg.enable {
-    programs.zsh = {
-      enable = true;
-      # /etc/zshrc would otherwise run its own uncached compinit before
-      # ~/.zshrc gets a say; the Home Manager completionInit below owns it.
-      # enableCompletion stays on, so completion functions are still linked.
-      enableGlobalCompInit = false;
-    };
+    programs.zsh =
+      {
+        enable = true;
+        # /etc/zshrc would otherwise run its own uncached compinit before
+        # ~/.zshrc gets a say; the Home Manager completionInit below owns it.
+        # enableCompletion stays on, so completion functions are still linked.
+        enableGlobalCompInit = false;
+      }
+      # NixOS-only options (nix-darwin does not declare them).
+      // lib.optionalAttrs (!isDarwin) {
+        # /etc/zshrc runs `eval "$(dircolors -b)"` by default, which replaces
+        # the vivid LS_COLORS that Home Manager exported a moment earlier with
+        # the stock 8-colour set, in every interactive shell.
+        enableLsColors = false;
+        # The default sets up the "suse" prompt, which starship then replaces.
+        promptInit = "";
+      };
 
     home-manager.users.${primaryUsername} = {config, ...}: {
       # On PATH as well as sourced below: the functions it defines call it.
