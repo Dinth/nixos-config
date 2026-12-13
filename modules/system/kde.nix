@@ -109,6 +109,34 @@ in {
     home-manager.users.${primaryUsername} = {
       home.file.".local/share/user-places.xbel".source = ./dolphin-places.xbel;
 
+      # mimeapps.list is read-only (graphical.nix), so defaults cannot be
+      # chosen from the desktop; declare the everyday ones. Without these the
+      # handler is whichever installed app happens to sort first.
+      xdg.mimeApps.defaultApplications =
+        {
+          "application/pdf" = "org.kde.okular.desktop";
+          "inode/directory" = "org.kde.dolphin.desktop";
+        }
+        // lib.genAttrs [
+          "image/png"
+          "image/jpeg"
+          "image/gif"
+          "image/webp"
+          "image/bmp"
+          "image/tiff"
+          "image/avif"
+          "image/heif"
+          "image/svg+xml"
+        ] (_: "org.kde.gwenview.desktop")
+        // lib.genAttrs [
+          "video/mp4"
+          "video/x-matroska"
+          "video/webm"
+          "video/quicktime"
+          "video/x-msvideo"
+          "video/mpeg"
+        ] (_: "org.kde.haruna.desktop");
+
       # Override plasma-manager autostart to wait for plasmashell DBus interface
       # This fixes the timing issue where scripts run before plasmashell is ready
       xdg.configFile."autostart/plasma-manager-autostart.desktop" = {

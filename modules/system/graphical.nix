@@ -129,6 +129,16 @@ in {
           # stale ~/.config/mimeapps.list.backup already exists ("backup would be
           # clobbered"), which recurs every time the file drifts from HM's copy.
           configFile."mimeapps.list".force = true;
+          # Because the file is read-only, "set as default" in an app or in
+          # System Settings cannot stick, so every default has to be declared.
+          # The browser lives here (Chrome is installed with graphical.enable);
+          # viewers for PDF, images, video and folders are in kde.nix.
+          mimeApps.defaultApplications = lib.genAttrs [
+            "x-scheme-handler/http"
+            "x-scheme-handler/https"
+            "text/html"
+            "application/xhtml+xml"
+          ] (_: "google-chrome.desktop");
         };
         home.file.".XCompose".text = ''
           include "%L"  # Loads default sequences first
