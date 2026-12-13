@@ -99,8 +99,14 @@
       "vm.swappiness" = 10;
       "vm.max_map_count" = 2147483642; # 64GB RAM + EAC/BattlEye titles (Hogwarts Legacy, Star Citizen) need this raised from the kernel default
       "vm.vfs_cache_pressure" = 50; # more memory for filesystem data
-      "vm.dirty_ratio" = 30;
-      "vm.dirty_background_ratio" = 15;
+      # Absolute limits instead of vm.dirty_ratio / dirty_background_ratio
+      # (which were 30 / 15): a percentage of 62 GiB let many GB of written
+      # data sit in RAM, so a copy to a slow card (the dashcam SD) reported
+      # "done" minutes before it was on the card. Start writeback at 256 MiB
+      # and throttle writers at 1 GiB; NVMe drains that in about a second.
+      # Setting the *_bytes knobs zeroes the matching *_ratio ones.
+      "vm.dirty_background_bytes" = 268435456;
+      "vm.dirty_bytes" = 1073741824;
       "net.core.default_qdisc" = "fq";
       "net.ipv4.tcp_congestion_control" = "bbr";
     };
