@@ -559,6 +559,23 @@ in {
           "kcminputrc" =
             {
               "Keyboard"."NumLock" = 0;
+              # KWin on Wayland ignores services.libinput.* (that only writes
+              # Xorg config), and this file is reset at login, so pointer
+              # settings have to be declared here. Libinput/Defaults/<type>
+              # is KWin's own per-type fallback (applyDeviceConfig in
+              # src/backends/libinput/connection.cpp), so no per-device
+              # vendor/product/name group is needed.
+              "Libinput/Defaults/Touchpad" = {
+                TapToClick = true;
+                NaturalScroll = true;
+                DisableWhileTyping = true;
+              };
+            }
+            # Must stay paired with the Touchpad group above: without one, KWin
+            # applies the Pointer defaults to touchpads as well.
+            // lib.optionalAttrs (config.logitech.enable or false) {
+              # 1 = flat (LIBINPUT_CONFIG_ACCEL_PROFILE_FLAT), 2 = adaptive.
+              "Libinput/Defaults/Pointer"."PointerAccelerationProfile" = 1;
             }
             // lib.optionalAttrs (machineType == "tablet") {
               "Mouse"."cursorSize" = 36;
