@@ -97,6 +97,26 @@ in {
       manager.port = cfg.managerPort;
       registration.host = cfg.managerHost;
       registration.port = cfg.registrationPort;
+      # The fork starts from Wazuh's stock (Debian-shaped) agent config, whose
+      # file-integrity list is /etc, /usr/bin, /usr/sbin, /bin, /sbin and
+      # /boot: on NixOS those are absent or full of symlinks into the store,
+      # so it sees almost nothing change. Add the places where a change means
+      # something here:
+      #   - /nix/var/nix/profiles: every new system or user generation.
+      #   - /etc/ssh/authorized_keys.d: who may log in. The entries are links
+      #     into the store, hence follow_symbolic_link.
+      #   - /var/lib/komodo (Periphery hosts): the deployed stacks.
+      # /root/.ssh is left out: the daemons run as the wazuh user, which
+      # cannot read it.
+      extraConfig = ''
+        <ossec_config>
+          <syscheck>
+            <directories check_all="yes" realtime="yes" follow_symbolic_link="yes">/etc/ssh/authorized_keys.d</directories>
+            <directories check_all="yes" realtime="yes">/nix/var/nix/profiles</directories>
+            ${lib.optionalString (config.komodo-periphery.enable or false) ''<directories check_all="yes">/var/lib/komodo</directories>''}
+          </syscheck>
+        </ossec_config>
+      '';
     };
 
     # The fork installs its five daemons as setuid+setgid wrappers owned by
