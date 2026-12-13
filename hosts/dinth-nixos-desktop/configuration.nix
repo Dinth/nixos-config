@@ -139,7 +139,12 @@ in {
     # Dropped: "network" + "vboxusers" — neither group exists (no module
     # creates them; VirtualBox is not used on any host), so they only produced
     # activation warnings. "gamemode" stays — gaming.enable creates it here.
-    extraGroups = ["networkmanager" "wheel" "scanner" "audio" "video" "dialout" "gamemode" "lp" "input"];
+    # Also dropped: "input" (read access to every /dev/input device, i.e. every
+    # keystroke of every session) and "audio" (raw ALSA access that bypasses
+    # PipeWire). logind already grants the seated user sound devices and
+    # joysticks through uaccess ACLs, which is all lnxlink's gamepad sensor and
+    # the games need.
+    extraGroups = ["networkmanager" "wheel" "scanner" "video" "dialout" "gamemode" "lp"];
     openssh.authorizedKeys.keys = config.primaryUser.publicKeys;
   };
   home-manager.users.${config.primaryUser.name} = {
