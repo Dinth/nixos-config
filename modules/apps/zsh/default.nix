@@ -86,9 +86,6 @@ in {
           zstyle ':completion:*' use-cache on
           zstyle ':completion:*' cache-path "${config.xdg.cacheHome}/zsh/completions"
 
-          # Reduce max errors to speed up completion
-          zstyle ':completion:*' max-errors 1
-
           # Color completions using LS_COLORS
           zstyle ':completion:*' list-colors ''${(s.:.)LS_COLORS}
 
@@ -105,7 +102,7 @@ in {
           zstyle ':completion:*' matcher-list 'm:{[:lower:][:upper:]}={[:upper:][:lower:]}' 'r:|=*' 'l:|=* r:|=*'
 
           # Partial completion suggestions
-          zstyle ':completion:*' list-suffixes
+          zstyle ':completion:*' list-suffixes true
           zstyle ':completion:*' expand prefix suffix
 
           # fzf-tab: take colours, height and key bindings from FZF_DEFAULT_OPTS
@@ -146,7 +143,10 @@ in {
         '';
 
         initContent = ''
-          setopt EXTENDED_HISTORY HIST_SAVE_NO_DUPS INC_APPEND_HISTORY CORRECT HIST_REDUCE_BLANKS HIST_VERIFY INTERACTIVE_COMMENTS
+          # No INC_APPEND_HISTORY: Home Manager already sets SHARE_HISTORY
+          # (history.share defaults to true), and zsh documents the two as
+          # mutually exclusive.
+          setopt EXTENDED_HISTORY HIST_SAVE_NO_DUPS CORRECT HIST_REDUCE_BLANKS HIST_VERIFY INTERACTIVE_COMMENTS
 
           autoload -Uz add-zsh-hook
 
