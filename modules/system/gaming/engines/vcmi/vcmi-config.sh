@@ -63,6 +63,14 @@ patch_json "$CONFIG_DIR/settings.json" --tab '
 # STATE_FILE, so anything the user later changes in the launcher sticks.
 # (VCMI's own modSettings cannot tell us that: it records settings for every
 # installed mod, enabled or not.)
+# An unreadable state file (cut short by a crash or a full disk) would make
+# every jq call below fail, and with them Home Manager's activation. Keep the
+# broken copy for inspection and start again from nothing: at worst the
+# wanted mods are switched on once more.
+if [ -s "$STATE_FILE" ] && ! jq -e 'type == "object"' "$STATE_FILE" >/dev/null 2>&1; then
+  echo "vcmi-config: $STATE_FILE is not valid JSON; moved to $STATE_FILE.broken" >&2
+  mv -f "$STATE_FILE" "$STATE_FILE.broken"
+fi
 if [ ! -s "$STATE_FILE" ]; then
   mkdir -p "$(dirname "$STATE_FILE")"
   echo '{}' >"$STATE_FILE"
