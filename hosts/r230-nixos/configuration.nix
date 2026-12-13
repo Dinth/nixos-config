@@ -24,6 +24,41 @@
   # TRIM for thin-provisioned Proxmox disks
   services.fstrim.enable = true;
 
+  # Reset the VM if it hangs: systemd pings a watchdog device every few
+  # seconds, and the device resets the machine when the pings stop. Needs the
+  # virtual device on the Proxmox side (it does nothing without one):
+  #   qm set <vmid> -watchdog model=i6300esb,action=reset
+  # The guest driver (i6300esb) loads by itself once the device exists.
+  systemd.settings.Manager = {
+    RuntimeWatchdogSec = "30s";
+    RebootWatchdogSec = "10min";
+  };
+
+  # Serial console, so `qm terminal <vmid>` gives a login when the network or
+  # sshd is down. Needs `qm set <vmid> -serial0 socket` on the Proxmox side.
+  # tty0 is listed last so the VGA console (noVNC) stays the primary one;
+  # systemd starts a getty on ttyS0 by itself because it is a kernel console.
+  boot.kernelParams = ["console=ttyS0,115200" "console=tty0"];
+
+  # Compressed swap in RAM. The VM has no swap device, so without this the
+  # first thing that happens under memory pressure is an OOM kill. Kept small:
+  # containers with a mem_limit may now swap up to that limit into it before
+  # the cgroup OOM killer steps in.
+  zramSwap = {
+    enable = true;
+    algorithm = "zstd";
+    memoryPercent = 25;
+  };
+
+  # AdGuard Home's QUIC (DoQ / HTTP/3) upstreams ask for large UDP socket
+  # buffers; quic-go logs "failed to sufficiently increase receive buffer
+  # size" and runs with the 208 KiB default otherwise. These two are not
+  # namespaced, so the host value is what the container gets.
+  boot.kernel.sysctl = {
+    "net.core.rmem_max" = 7500000;
+    "net.core.wmem_max" = 7500000;
+  };
+
   system.stateVersion = "25.05";
   users.users.${config.primaryUser.name} = {
     isNormalUser = true;

@@ -49,7 +49,7 @@ in {
   services.fwupd.enable = machineType != "server";
   # Userspace OOM-prevention daemon — workstations only. Its value is keeping
   # an interactive session responsive during swap thrash, which doesn't apply
-  # to the headless, swapless r230; there, per-container mem_limit plus the
+  # to the headless r230 (zram swap only); there, per-container mem_limit plus the
   # kernel cgroup OOM killer handle memory pressure more surgically than
   # nohang's host-wide process-size heuristic would.
   services.nohang = {
