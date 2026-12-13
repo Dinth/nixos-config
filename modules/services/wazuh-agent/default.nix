@@ -24,8 +24,13 @@
   # enrolment, which the manager rejects with "Duplicate agent name". Treat a
   # populated client.keys (the real enrolment state) as already-registered
   # and create the marker properly.
+  #
+  # The enrolment password is only needed for this one call, so the copy the
+  # unit's ExecStartPre drops into authd.pass is deleted again on the way out,
+  # whether enrolment worked or not.
   enrolScript = pkgs.writeShellScript "wazuh-agent-enrol" ''
     set -euo pipefail
+    trap 'rm -f /var/ossec/etc/authd.pass' EXIT
     if [ ! -s /var/ossec/etc/client.keys ]; then
       ${config.services.wazuh-agent.package}/bin/agent-auth \
         -m ${cfg.managerHost} -p ${toString cfg.registrationPort}
@@ -99,6 +104,11 @@ in {
     # any account could start a daemon as wazuh with a config file of its own
     # choosing (-c). Only the units run them, and those already run as wazuh,
     # so drop the "other" execute bit.
+    # Hosts enrolled before the enrol script cleaned up after itself still
+    # have the password lying in authd.pass, and the enrolment unit never runs
+    # again there (its marker file exists). Remove the leftover.
+    systemd.tmpfiles.rules = ["r /var/ossec/etc/authd.pass"];
+
     security.wrappers = lib.genAttrs wazuhDaemons (_: {permissions = "u+rx,g+x";});
 
     systemd.services =
