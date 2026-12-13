@@ -9,7 +9,16 @@
 in {
   config = mkIf cfg.enable {
     home-manager.users.${primaryUsername} = {
-      home.sessionVariables.ZO_EXCLUDE_DIRS = ".git:node_modules:.venv:__pycache__:result:/nix/store";
+      # Directories zoxide never records. The variable takes globs matched
+      # against the whole path ("*" also crosses "/"), so each name needs a
+      # pattern for the directory itself and one for everything below it.
+      # $HOME is zoxide's own default, which setting the variable replaces;
+      # it is expanded by the shell when the session variables are sourced.
+      home.sessionVariables._ZO_EXCLUDE_DIRS = lib.concatStringsSep ":" (
+        ["$HOME"]
+        ++ lib.concatMap (name: ["*/${name}" "*/${name}/*"]) [".git" "node_modules" ".venv" "__pycache__" "result"]
+        ++ ["/nix/store" "/nix/store/*"]
+      );
       programs.zoxide = {
         enable = true;
         enableZshIntegration = true;
