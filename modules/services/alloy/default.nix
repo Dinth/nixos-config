@@ -192,7 +192,8 @@ in {
 
     lokiUrl = mkOption {
       type = types.str;
-      default = "http://10.10.1.13:3100/loki/api/v1/push";
+      default = "http://${config.homeNetwork.hosts.omv}:3100/loki/api/v1/push";
+      defaultText = "http://<homeNetwork.hosts.omv>:3100/loki/api/v1/push";
       description = "Loki push URL. Default targets the omv loki stack.";
     };
 

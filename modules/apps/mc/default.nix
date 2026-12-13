@@ -303,8 +303,8 @@
       ENDGROUP
     ''}
     GROUP "Hosts (SSH)"
-        ENTRY "omv 10.10.1.13 opt/docker" URL "sh://root@10.10.1.13/opt/docker"
-        ENTRY "omv 10.10.1.13 /" URL "sh://root@10.10.1.13/"
+        ENTRY "omv ${config.homeNetwork.hosts.omv} opt/docker" URL "sh://root@${config.homeNetwork.hosts.omv}/opt/docker"
+        ENTRY "omv ${config.homeNetwork.hosts.omv} /" URL "sh://root@${config.homeNetwork.hosts.omv}/"
         ENTRY "r230-nixos 10.10.1.12" URL "sh://${primaryUsername}@10.10.1.12/"
         ENTRY "r230-proxmox 10.10.1.16" URL "sh://dinth@10.10.1.16/"
         ENTRY "wazuh 10.10.1.18" URL "sh://wazuh-user@10.10.1.18/"

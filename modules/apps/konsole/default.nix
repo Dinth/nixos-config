@@ -144,8 +144,8 @@ in {
           extraConfig = baseProfileExtraConfig;
         };
         profiles.SSH = {
-          name = "SSH - 10.10.1.13";
-          command = "${pkgs.openssh}/bin/ssh -o ServerAliveInterval=60 -o ServerAliveCountMax=3 root@10.10.1.13";
+          name = "SSH - ${config.homeNetwork.hosts.omv}";
+          command = "${pkgs.openssh}/bin/ssh -o ServerAliveInterval=60 -o ServerAliveCountMax=3 root@${config.homeNetwork.hosts.omv}";
           colorScheme = "catppuccinFrappe";
           font = baseFont;
           extraConfig = mkProfileExtraConfig {

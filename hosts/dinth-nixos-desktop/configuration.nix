@@ -118,7 +118,7 @@ in {
   # from hardware-configuration.nix automatically.
   prometheus-exporters = {
     enable = true;
-    scrapeAllowFrom = ["10.10.1.13"];
+    scrapeAllowFrom = [config.homeNetwork.hosts.omv];
     smartctl.enable = true;
   };
   # Ship journald → omv Loki via Grafana Alloy.

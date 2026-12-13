@@ -162,7 +162,8 @@ in {
     gogRemote = {
       host = mkOption {
         type = lib.types.str;
-        default = "root@10.10.1.13";
+        default = "root@${config.homeNetwork.hosts.omv}";
+        defaultText = "root@<homeNetwork.hosts.omv>";
         description = "macOS only: SSH destination holding the GOG library (read with `gogRemote.dir`).";
       };
       dir = mkOption {

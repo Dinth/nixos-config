@@ -22,7 +22,8 @@ in {
 
     url = mkOption {
       type = lib.types.str;
-      default = "http://10.10.1.13:8010";
+      default = "http://${config.homeNetwork.hosts.omv}:8010";
+      defaultText = "http://<homeNetwork.hosts.omv>:8010";
       description = "Base URL of the LanguageTool server (the API lives under /v2).";
     };
   };

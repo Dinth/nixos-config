@@ -101,7 +101,7 @@
   globalMcpServers = {
     grafana = {
       type = "http";
-      url = "http://10.10.1.13:5133/mcp";
+      url = "http://${config.homeNetwork.hosts.omv}:5133/mcp";
     };
     # Scope: Wi-Fi / access points ONLY. Routing/firewall lives on pfSense
     # (10.10.0.1), wired switching on the Dell PowerConnect 5548P (10.10.0.20) —
@@ -119,7 +119,7 @@
     # token never has to live in the nix store.
     nextcloud = {
       type = "http";
-      url = "http://10.10.1.13:5136/mcp";
+      url = "http://${config.homeNetwork.hosts.omv}:5136/mcp";
       headers.Authorization = "Basic \${NEXTCLOUD_MCP_AUTH:-}";
     };
     # Home n8n's built-in MCP (Settings > Instance-level MCP), which replaced
@@ -166,7 +166,7 @@
       # so every mutation still prompts.
       firefly = {
         type = "http";
-        url = "http://10.10.1.13:5137/";
+        url = "http://${config.homeNetwork.hosts.omv}:5137/";
         headers.Authorization = "Bearer \${FIREFLY_MCP_TOKEN:-}";
       };
       # Trading 212 Stocks ISA (KyuRish/trading212-mcp-server, stdio). The
@@ -204,14 +204,14 @@
       # empty var yields "Bearer " and a 401 with OAuth fallback disabled).
       tandoor = {
         type = "http";
-        url = "http://10.10.1.13:5139/mcp";
+        url = "http://${config.homeNetwork.hosts.omv}:5139/mcp";
         headersHelper = toString tandoorMcpHeaders;
       };
       # Grocy MCP (mcp-grocy-api, grocy stack) — stock, shopping list, chores,
       # Grocy recipes/meal plan. No client auth; mcp-allowlist only.
       grocy = {
         type = "http";
-        url = "http://10.10.1.13:5135/mcp";
+        url = "http://${config.homeNetwork.hosts.omv}:5135/mcp";
       };
     };
   };

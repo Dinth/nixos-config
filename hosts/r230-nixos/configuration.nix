@@ -99,13 +99,13 @@
     corePublicKeys = ["MCowBQYDK2VuAyEAfIXxIx7Ls5qTL3fODOxzXc0b+7AA0h0KQA5Dj0YDmXk="];
     # Only Komodo Core on omv may reach the agent — it deploys arbitrary
     # stacks with docker-socket access, so don't expose it LAN-wide.
-    allowFrom = ["10.10.1.13"];
+    allowFrom = [config.homeNetwork.hosts.omv];
   };
   # node_exporter + systemd_exporter for Prometheus on omv. smartctl
   # left off — r230 is a Proxmox VM, no real disks to read SMART from.
   prometheus-exporters = {
     enable = true;
-    scrapeAllowFrom = ["10.10.1.13"];
+    scrapeAllowFrom = [config.homeNetwork.hosts.omv];
     # Per-container metrics, closing the gap against omv (which has had
     # cAdvisor all along). Scraped on 9338 by the `cadvisor` job.
     cadvisor.enable = true;
