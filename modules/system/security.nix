@@ -330,17 +330,27 @@ in {
         # filename — the one fact the rule exists to capture. They are the
         # payload of a file watch, not overhead.
 
-        # AppArmor configuration changes
-        "-a always,exit -F arch=b64 -S openat,openat2 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
+        # File rules carry no -S list on purpose. `-F perm=wa` already limits
+        # a rule to the syscalls that write or change attributes, and the
+        # earlier `-S openat,openat2` cut that down to opens only. Nothing
+        # here is edited in place: /etc/passwd, group and shadow are written
+        # to a temporary file and renamed over, and most of /etc is symlinks
+        # that are replaced, so rename, unlink, link, chmod and chown are the
+        # calls that matter, and none of them was recorded.
 
-        # Kernel module loading
+        # AppArmor configuration changes
+        "-a always,exit -F arch=b64 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
+        "-a always,exit -F arch=b32 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
+
+        # Kernel module loading and unloading
         "-a always,exit -F arch=b64 -S init_module,finit_module -F key=module_insertion"
         "-a always,exit -F arch=b32 -S init_module,finit_module -F key=module_insertion"
+        "-a always,exit -F arch=b64 -S delete_module -F key=module_removal"
+        "-a always,exit -F arch=b32 -S delete_module -F key=module_removal"
 
         # Privilege escalation monitoring
-        "-a always,exit -F arch=b64 -S execve -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
-        "-a always,exit -F arch=b32 -S execve -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
+        "-a always,exit -F arch=b64 -S execve,execveat -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
+        "-a always,exit -F arch=b32 -S execve,execveat -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
 
         # NixOS configuration changes. This is a flake setup — the real config
         # lives in the user's repo, so watch the repo path. /etc/nixos no longer
@@ -350,34 +360,41 @@ in {
         # rather than a tripwire. The repo watch is a no-op on hosts where it
         # isn't checked out (e.g. r230); the rule loader tolerates a failing
         # watch per its `|| true` workaround below.
-        "-a always,exit -F arch=b64 -S openat,openat2 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config"
+        "-a always,exit -F arch=b64 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config"
+        "-a always,exit -F arch=b32 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config"
+
+        # The whole generated /etc. Most files under /etc are symlinks into
+        # /etc/static, itself a symlink to the store that activation swaps on
+        # every switch, so one watch on that link records each change of
+        # system configuration (and anything else that repoints it).
+        "-a always,exit -F arch=b64 -F path=/etc/static -F perm=wa -F key=etc_static"
+        "-a always,exit -F arch=b32 -F path=/etc/static -F perm=wa -F key=etc_static"
 
         # Identity files monitoring
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/passwd -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/passwd -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/group -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/group -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/shadow -F perm=wa -F key=identity"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/shadow -F perm=wa -F key=identity"
+        "-a always,exit -F arch=b64 -F path=/etc/passwd -F perm=wa -F key=identity"
+        "-a always,exit -F arch=b32 -F path=/etc/passwd -F perm=wa -F key=identity"
+        "-a always,exit -F arch=b64 -F path=/etc/group -F perm=wa -F key=identity"
+        "-a always,exit -F arch=b32 -F path=/etc/group -F perm=wa -F key=identity"
+        "-a always,exit -F arch=b64 -F path=/etc/shadow -F perm=wa -F key=identity"
+        "-a always,exit -F arch=b32 -F path=/etc/shadow -F perm=wa -F key=identity"
 
         # Privileged command execution
-        "-a always,exit -F arch=b64 -S execve -F path=/run/wrappers/bin/doas -F key=privileged"
-        "-a always,exit -F arch=b32 -S execve -F path=/run/wrappers/bin/doas -F key=privileged"
+        "-a always,exit -F arch=b64 -S execve,execveat -F path=/run/wrappers/bin/doas -F key=privileged"
+        "-a always,exit -F arch=b32 -S execve,execveat -F path=/run/wrappers/bin/doas -F key=privileged"
 
         # Network configuration changes
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
+        "-a always,exit -F arch=b64 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
+        "-a always,exit -F arch=b32 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
+        "-a always,exit -F arch=b64 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
+        "-a always,exit -F arch=b32 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
 
         # Privilege configuration changes
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
+        "-a always,exit -F arch=b64 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
+        "-a always,exit -F arch=b32 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
 
         # SSH configuration changes
-        "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
-        "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
+        "-a always,exit -F arch=b64 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
+        "-a always,exit -F arch=b32 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
       ];
     };
     auditd = {
