@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  isDarwin,
   ...
 }: let
   inherit (lib) mkIf;
@@ -19,11 +18,13 @@
     };
   };
 in {
-  # NixOS has a system-wide programs.htop (/etc/htoprc); nix-darwin doesn't,
-  # so on macOS the same settings go through Home Manager's per-user module.
-  config = mkIf cfg.enable (
-    if isDarwin
-    then {home-manager.users.${primaryUsername}.programs.htop = htop;}
-    else {programs.htop = htop;}
-  );
+  # Home Manager's per-user module on every platform. NixOS's system-wide
+  # /etc/htoprc is only a fallback: htop reads it when ~/.config/htop/htoprc
+  # does not exist, and htop writes that file the first time it exits, so the
+  # system settings stopped applying after one run (htop's Settings_new). The
+  # per-user file is a read-only store link, which htop detects and then
+  # leaves alone.
+  config = mkIf cfg.enable {
+    home-manager.users.${primaryUsername}.programs.htop = htop;
+  };
 }
