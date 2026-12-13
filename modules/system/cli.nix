@@ -96,6 +96,7 @@ in {
           usbutils # Utilities for inspecting USB devices (provides 'lsusb')
           tcpdump # Packet capture on the command line (run with sudo)
           termshark # Terminal UI over tshark: Wireshark-style inspection, also over SSH
+          ethtool # Network card details: driver in use (ethtool -i), link speed, offloads
         ];
       # Single source of truth — zsh.nix used to redeclare cat/ls/tree with
       # different flags, so the effective alias depended on which file was
