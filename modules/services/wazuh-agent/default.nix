@@ -7,6 +7,15 @@
   inherit (lib) mkIf mkOption;
   cfg = config.wazuh;
 
+  # The daemons the fork's module defines (a unit and a wrapper for each).
+  wazuhDaemons = [
+    "wazuh-agentd"
+    "wazuh-execd"
+    "wazuh-logcollector"
+    "wazuh-modulesd"
+    "wazuh-syscheckd"
+  ];
+
   # Replacement for the fork's broken agent-auth ExecStart: upstream chains
   # `agent-auth … && touch /var/ossec/.agent-registered` directly in
   # ExecStart, but systemd runs no shell there — the `&& touch …` is passed
@@ -85,6 +94,13 @@ in {
       registration.port = cfg.registrationPort;
     };
 
+    # The fork installs its five daemons as setuid+setgid wrappers owned by
+    # wazuh, with the default mode, which lets every local user execute them:
+    # any account could start a daemon as wazuh with a config file of its own
+    # choosing (-c). Only the units run them, and those already run as wazuh,
+    # so drop the "other" execute bit.
+    security.wrappers = lib.genAttrs wazuhDaemons (_: {permissions = "u+rx,g+x";});
+
     systemd.services =
       {
         # Install the enrolment password into authd.pass before agent-auth
@@ -101,13 +117,7 @@ in {
       # stays dead until the next reboot. Restart them automatically; the
       # start-limit guard stops a genuinely broken daemon from flapping
       # forever.
-      // lib.genAttrs [
-        "wazuh-agentd"
-        "wazuh-execd"
-        "wazuh-logcollector"
-        "wazuh-modulesd"
-        "wazuh-syscheckd"
-      ] (_: {
+      // lib.genAttrs wazuhDaemons (_: {
         serviceConfig = {
           Restart = "on-failure";
           RestartSec = "30s";
