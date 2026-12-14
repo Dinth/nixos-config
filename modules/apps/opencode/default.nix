@@ -82,7 +82,7 @@
       # `{env:...}` at launch, so it never lands in the nix store.
       firefly = {
         type = "remote";
-        url = "http://10.10.1.13:5137/";
+        url = "http://${config.homeNetwork.hosts.omv}:5137/";
         enabled = true;
         timeout = 20000;
         headers = {
@@ -119,7 +119,7 @@
       # exported as $TANDOOR_MCP_TOKEN in zsh below.
       tandoor = {
         type = "remote";
-        url = "http://10.10.1.13:5139/mcp";
+        url = "http://${config.homeNetwork.hosts.omv}:5139/mcp";
         enabled = true;
         timeout = 20000;
         headers = {
@@ -129,7 +129,7 @@
       # Grocy MCP (grocy stack, Traefik :5135, mcp-allowlist, no client auth).
       grocy = {
         type = "remote";
-        url = "http://10.10.1.13:5135/mcp";
+        url = "http://${config.homeNetwork.hosts.omv}:5135/mcp";
         enabled = true;
         timeout = 20000;
       };
@@ -337,10 +337,10 @@ in {
                   #               maxRetryDelay = 60000;
                 };
                 ollama = {
-                  name = "Ollama (10.10.1.13)";
+                  name = "Ollama (${config.homeNetwork.hosts.omv})";
                   npm = "@ai-sdk/openai-compatible";
                   options = {
-                    baseURL = "http://10.10.1.13:11434/v1";
+                    baseURL = "http://${config.homeNetwork.hosts.omv}:11434/v1";
                   };
                   #               timeout = 240000;  # 3 minutes - local models can be slower
                   #               retryAttempts = 2;  # Fewer retries for local server
@@ -610,7 +610,7 @@ in {
             mcp = {
               grafana = {
                 type = "remote";
-                url = "http://10.10.1.13:5133/mcp";
+                url = "http://${config.homeNetwork.hosts.omv}:5133/mcp";
                 enabled = true;
                 timeout = 30000;
                 #               retryAttempts = 3;

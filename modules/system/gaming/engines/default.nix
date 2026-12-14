@@ -71,6 +71,14 @@
           case-insensitively.
         '';
       };
+      lowercase = mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Lower-case every name taken from the installer, for an engine that
+          only finds its files spelled that way (Arx Libertatis).
+        '';
+      };
       seed = mkOption {
         type = lib.types.attrsOf lib.types.str;
         default = {};
@@ -112,23 +120,35 @@
 
   # What the login job and the `gog-game-data` command run: the GOG imports,
   # then the engines' own steps. gog-import also succeeds when the NAS is
-  # away, so those steps still run then.
+  # away, so those steps still run then. Every step runs even when an earlier
+  # one failed (each engine's step is independent of the others); a failure
+  # is logged and makes the whole run exit non-zero at the end.
+  postImportSteps = lib.filter (l: builtins.match "[[:space:]]*" l == null) (lib.splitString "\n" cfg.postImportCommands);
   gogGameData = pkgs.writeShellScriptBin "gog-game-data" ''
     set -euo pipefail
     ${importEnv}
-    ${lib.getExe gogImport}
-    ${cfg.postImportCommands}
+    status=0
+    ${lib.getExe gogImport} || { echo "gog-game-data: GOG import failed" >&2; status=1; }
+    ${lib.concatMapStrings (step: ''
+        ${step} || { echo ${lib.escapeShellArg "gog-game-data: step failed: ${step}"} >&2; status=1; }
+      '')
+      postImportSteps}
+    exit "$status"
   '';
 in {
   imports = [
+    ./arx-libertatis.nix
     ./corsixth.nix
     ./daggerfall
     ./diablo
+    ./fheroes2.nix
     ./openmw
     ./openswos
     ./opentyrian
     ./openttd.nix
+    ./openxcom3d
     ./rpg
+    ./uzdoom.nix
     ./vcmi
   ];
 
@@ -138,12 +158,14 @@ in {
       default = config.gaming.enable;
       defaultText = lib.literalExpression "config.gaming.enable";
       description = ''
-        Game engines (OpenTTD, VCMI, DamnationX/DevilutionX, OpenTyrian, OpenSWOS, CorsixTH) and
+        Game engines (OpenTTD, VCMI, DamnationX/DevilutionX, OpenTyrian, OpenSWOS, CorsixTH,
+        fheroes2) and
         the GOG data import that feeds them. Separate from `gaming.enable` so light
         hosts (the tablet) get these without Wine/Lutris/scx/gamemode. Each
         engine also has its own `gaming.engines.<name>.enable`: on by default
         for those, and following `gaming.enable` for the heavier ones (OpenMW,
-        Daggerfall Unity, the Fallout/Arcanum/Gothic engines).
+        Daggerfall Unity, the Fallout/Arcanum/Gothic engines, Arx Libertatis,
+        OpenXcom3D, UZDoom).
       '';
     };
     gogLibrary = mkOption {
@@ -154,7 +176,8 @@ in {
     gogRemote = {
       host = mkOption {
         type = lib.types.str;
-        default = "root@10.10.1.13";
+        default = "root@${config.homeNetwork.hosts.omv}";
+        defaultText = "root@<homeNetwork.hosts.omv>";
         description = "macOS only: SSH destination holding the GOG library (read with `gogRemote.dir`).";
       };
       dir = mkOption {
@@ -218,6 +241,9 @@ in {
           Type = "oneshot";
           ExecStart = lib.getExe gogGameData;
           TimeoutStartSec = "30min";
+          # Login-time background work: stay behind whatever the user starts.
+          Nice = 19;
+          IOSchedulingClass = "idle";
         };
         Install.WantedBy = ["default.target"];
       };

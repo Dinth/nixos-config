@@ -19,6 +19,54 @@
     if machineType == "tablet"
     then 2
     else 12;
+
+  # One line per detection, whichever scanner made it. A session service
+  # watches this file and turns each new line into a desktop notification;
+  # going through a file is what gets the news from the clamav user (and
+  # from root, for the scheduled scan) into the desktop session without
+  # either of them needing access to the session bus.
+  detectionLog = "/var/log/clamav/detections.log";
+
+  # clamd runs this for every detection (on-access and clamdscan alike), as
+  # the clamav user, with the signature and the file name in the environment.
+  # With fd passing the "file name" can be a descriptor rather than a path;
+  # the path is then in `journalctl -u clamav-clamonacc`.
+  virusEvent = pkgs.writeShellScript "clamav-virus-event" ''
+    printf '%s  %s  %s\n' \
+      "$(${lib.getExe' pkgs.coreutils "date"} '+%F %T')" \
+      "''${CLAM_VIRUSEVENT_VIRUSNAME:-unknown signature}" \
+      "''${CLAM_VIRUSEVENT_FILENAME:-unknown file}" >> ${detectionLog}
+  '';
+
+  # The scheduled clamscan has no clamd behind it, so no VirusEvent. Its exit
+  # status says the same thing: 1 means infected files were found.
+  recordScanResult = pkgs.writeShellScript "clamscan-record-result" ''
+    if [ "''${EXIT_STATUS:-0}" = 1 ]; then
+      printf '%s  %s\n' \
+        "$(${lib.getExe' pkgs.coreutils "date"} '+%F %T')" \
+        "scheduled scan found infected files (journalctl -u clamscan)" >> ${detectionLog}
+    fi
+  '';
+
+  resleepAfterScan = pkgs.writeShellScript "clamscan-resleep" ''
+    set -euo pipefail
+    # Back to sleep only if we were woken with the lid closed.
+    if grep -qs closed /proc/acpi/button/lid/*/state; then
+      ${lib.getExe' pkgs.systemd "systemctl"} --no-block suspend-then-hibernate
+    fi
+  '';
+
+  notifyDetection = pkgs.writeShellScript "clamav-detection-notify" ''
+    line=$(${lib.getExe' pkgs.coreutils "tail"} -n 1 ${detectionLog})
+    [ -n "$line" ] || exit 0
+    ${lib.getExe' pkgs.libnotify "notify-send"} \
+      --urgency=critical \
+      --app-name=ClamAV \
+      --icon=dialog-warning \
+      "ClamAV found malware" \
+      "$line
+    All detections: ${detectionLog}"
+  '';
 in {
   options = {
     clamav = {
@@ -121,6 +169,7 @@ in {
                 MaxThreads = maxThreads;
                 MaxQueue = 200;
                 CrossFilesystems = false;
+                VirusEvent = "${virusEvent}";
               };
             };
             updater = {
@@ -165,8 +214,31 @@ in {
           };
           systemd.tmpfiles.rules = [
             "d /var/log/clamav 0755 clamav clamav - -"
+            # World-readable so the session service below can read it.
+            "f ${detectionLog} 0644 clamav clamav - -"
           ];
         }
+
+        # ── Desktop notification for a detection ─────────────────────
+        # Without this a hit only shows in the journal and as a file moved
+        # to quarantine. The path unit fires when a line is appended to
+        # detectionLog; the notification is critical, so Plasma keeps it on
+        # screen until dismissed (also for a hit found while away).
+        (mkIf config.graphical.enable {
+          systemd.user.paths.clamav-detection-notify = {
+            description = "Watch the ClamAV detection log";
+            wantedBy = ["graphical-session.target"];
+            partOf = ["graphical-session.target"];
+            pathConfig.PathModified = detectionLog;
+          };
+          systemd.user.services.clamav-detection-notify = {
+            description = "Desktop notification for a ClamAV detection";
+            serviceConfig = {
+              Type = "oneshot";
+              ExecStart = "${notifyDetection}";
+            };
+          };
+        })
 
         # ── On-access scanning (fanotify) ────────────────────────────
         # The clamonacc daemon and its OnAccess* clamd settings only exist
@@ -268,13 +340,10 @@ in {
                   "--max-files=5000"
                 ]
                 ++ config.services.clamav.scanner.scanDirectories);
-              ExecStopPost = lib.mkIf cfg.scheduledScan.wakeSystem (pkgs.writeShellScript "clamscan-resleep" ''
-                set -euo pipefail
-                # Back to sleep only if we were woken with the lid closed.
-                if grep -qs closed /proc/acpi/button/lid/*/state; then
-                  ${lib.getExe' pkgs.systemd "systemctl"} --no-block suspend-then-hibernate
-                fi
-              '');
+              # Record a hit first, then (if woken for the scan) go back to sleep.
+              ExecStopPost =
+                ["${recordScanResult}"]
+                ++ lib.optional cfg.scheduledScan.wakeSystem "${resleepAfterScan}";
             };
           };
           systemd.timers.clamscan = {

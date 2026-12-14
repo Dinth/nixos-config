@@ -62,6 +62,9 @@ in {
         Type = "oneshot";
         ExecStart = lib.getExe openswosData;
         TimeoutStartSec = "30min";
+        # Login-time background work: stay behind whatever the user starts.
+        Nice = 19;
+        IOSchedulingClass = "idle";
       };
       Install.WantedBy = ["default.target"];
     };

@@ -67,15 +67,9 @@ in {
   logitech.enable = true;
   brio4k.enable = true;
   dashcam-sd.enable = true;
-  # Scan parking clips for fly-tipping after each card backup; hits are
-  # triaged by a vision model on the local llama-server (weights + mmproj in
-  # ~/Models, preset in ~/Models/models.ini).
-  dashcam-sd.flytipWatch.enable = true;
-  dashcam-sd.flytipWatch.triageModel = "Qwen3.5-9B-Q6_K";
   printers.enable = true;
   weechat.enable = true;
   krdp.enable = true; # KDE RDP server sharing the live Plasma session (port 3389, LAN-only)
-  docker.enable = false;
   yubikey.enable = true;
   agenticAi.enable = true;
   # Local inference stack: llama-server (Vulkan/RDNA2) on 127.0.0.1:8080,
@@ -124,7 +118,7 @@ in {
   # from hardware-configuration.nix automatically.
   prometheus-exporters = {
     enable = true;
-    scrapeAllowFrom = ["10.10.1.13"];
+    scrapeAllowFrom = [config.homeNetwork.hosts.omv];
     smartctl.enable = true;
   };
   # Ship journald → omv Loki via Grafana Alloy.
@@ -139,7 +133,12 @@ in {
     # Dropped: "network" + "vboxusers" — neither group exists (no module
     # creates them; VirtualBox is not used on any host), so they only produced
     # activation warnings. "gamemode" stays — gaming.enable creates it here.
-    extraGroups = ["networkmanager" "wheel" "scanner" "audio" "video" "dialout" "gamemode" "lp" "input"];
+    # Also dropped: "input" (read access to every /dev/input device, i.e. every
+    # keystroke of every session) and "audio" (raw ALSA access that bypasses
+    # PipeWire). logind already grants the seated user sound devices and
+    # joysticks through uaccess ACLs, which is all lnxlink's gamepad sensor and
+    # the games need.
+    extraGroups = ["networkmanager" "wheel" "scanner" "video" "dialout" "gamemode" "lp"];
     openssh.authorizedKeys.keys = config.primaryUser.publicKeys;
   };
   home-manager.users.${config.primaryUser.name} = {

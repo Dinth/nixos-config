@@ -73,6 +73,10 @@
       };
     };
   };
+  # Every server Kate is given. Both the server list and the list of command
+  # lines Kate may start without asking are built from this, so a server
+  # added above cannot end up in one and not the other.
+  allLSPServers = customLSPServers // ltexLSPServer;
 in {
   config = mkIf cfg.enable {
     home-manager.users.${primaryUsername} = {
@@ -113,7 +117,7 @@ in {
           tabWidth = 2;
         };
         lsp = {
-          customServers = customLSPServers // ltexLSPServer;
+          customServers = allLSPServers;
         };
       };
       xdg = {
@@ -141,14 +145,14 @@ in {
         mimeApps = {
           enable = true;
           defaultApplications = {
-            "x-scheme-handler/applescript" = "kate.desktop";
-            "application/x-plist" = "kate.desktop";
-            "text/x-applescript" = "kate.desktop";
-            "text/x-nix" = "kate.desktop";
-            "application/x-nix" = "kate.desktop";
-            "text/plain" = "kate.desktop";
-            "text/x-shellscript" = "kate.desktop";
-            "text/x-yaml" = "kate.desktop";
+            "x-scheme-handler/applescript" = "org.kde.kate.desktop";
+            "application/x-plist" = "org.kde.kate.desktop";
+            "text/x-applescript" = "org.kde.kate.desktop";
+            "text/x-nix" = "org.kde.kate.desktop";
+            "application/x-nix" = "org.kde.kate.desktop";
+            "text/plain" = "org.kde.kate.desktop";
+            "text/x-shellscript" = "org.kde.kate.desktop";
+            "text/x-yaml" = "org.kde.kate.desktop";
           };
         };
       };
@@ -206,10 +210,12 @@ in {
         };
         "Kate Plugins" = {
           "kateprojectplugin" = true;
-          "kategoritblameplugin" = true;
+          "kategitblameplugin" = true;
           "lspclientplugin" = true;
           "katekonsoleplugin" = true;
-          "kateformatterplugin" = true;
+          "formatplugin" = true;
+          # Colours matching brackets; uses the ColoredBrackets palette above.
+          "rainbowparens" = true;
         };
         "KTextEditor Document" = {
           "Allow End of Line Detection" = true;
@@ -339,7 +345,7 @@ in {
         "lspclient" = {
           "AllowedServerCommandLines" = lib.strings.concatStringsSep "," (
             map (s: lib.strings.concatStringsSep " " s.command)
-            (lib.attrValues customLSPServers)
+            (lib.attrValues allLSPServers)
           );
           "AutoHover" = true;
           "AutoImport" = true;

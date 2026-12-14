@@ -161,6 +161,7 @@ def api_download(game: str, mod: Mod, f: NexusFile, key: str) -> Path | None:
     Saved as <file id>--<file name>, the name the browser route gets too.
     """
     base = f"games/{game}/mods/{mod.mod_id}/files/{f.file_id}"
+    part: Path | None = None
     try:
         name = v1(f"{base}.json", key)["file_name"]  # type: ignore[index]
         links = v1(f"{base}/download_link.json", key)
@@ -174,6 +175,10 @@ def api_download(game: str, mod: Mod, f: NexusFile, key: str) -> Path | None:
         part.rename(target)
         return target
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError) as err:
+        # A half-written .part must not survive: cached_archive would never
+        # pick it, but the NAS mirror sync would keep a copy forever.
+        if part is not None:
+            part.unlink(missing_ok=True)
         print(f"  API download failed for {mod.name}: {f.name}: {err}")
         return None
 
@@ -377,7 +382,9 @@ def norm(text: str) -> str:
 
 def cached_archive(f: NexusFile) -> Path | None:
     """Return the archive of a file already moved into the cache."""
-    hits = sorted(ARCHIVES.glob(f"{f.file_id}--*")) if ARCHIVES.is_dir() else []
+    hits = sorted(
+        p for p in ARCHIVES.glob(f"{f.file_id}--*") if p.is_file() and p.suffix != ".part"
+    ) if ARCHIVES.is_dir() else []
     return hits[0] if hits else None
 
 

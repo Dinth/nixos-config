@@ -29,6 +29,7 @@ Author:
 """
 
 import concurrent.futures
+import fcntl
 import json
 import os
 import re
@@ -386,11 +387,22 @@ def cmd_nxm(url):
     name = Path(info["file_name"]).name
     target = dl_dir / name
     part = target.with_name(name + ".part")
+    # A second click on the same link must not run a second curl into the
+    # same .part: hold a lock for the download, and step aside if taken.
+    lock = open(target.with_name(name + ".lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        log(f"{name} is already downloading")
+        return
     log(f"downloading {name}")
     res = subprocess.run(
         [
             "curl", "--fail", "--location", "--silent", "--show-error",
             "--retry", "5", "--retry-delay", "5", "--continue-at", "-",
+            # A stalled transfer (under 1 KiB/s for a minute) counts as
+            # failed, so it is retried instead of hanging for good.
+            "--connect-timeout", "30", "--speed-limit", "1024", "--speed-time", "60",
             "--user-agent", USER_AGENT, "--output", str(part), links[0]["URI"],
         ],
         check=False,
@@ -399,6 +411,7 @@ def cmd_nxm(url):
         notify("Nexus download failed", f"{name} (curl exit {res.returncode})")
         die(f"curl failed with exit code {res.returncode}")
     part.replace(target)
+    Path(lock.name).unlink(missing_ok=True)
     log(f"done {name}")
 
 

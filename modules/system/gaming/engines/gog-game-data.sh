@@ -53,7 +53,9 @@ find_installer() {
     "${gog_ssh[@]}" "$GOG_REMOTE" "find $(printf %q "$GOG_DIR/$1") -maxdepth $depth -type f -name $(printf %q "$2")" 2>/dev/null |
       sort -V | tail -n1 || true
   else
-    find "$GOG_DIR/$1" -maxdepth "$depth" -type f -name "$2" 2>/dev/null | sort -V | tail -n1
+    # `|| true`: a missing or unreadable folder makes find exit non-zero,
+    # which pipefail would turn into the end of the whole import.
+    find "$GOG_DIR/$1" -maxdepth "$depth" -type f -name "$2" 2>/dev/null | sort -V | tail -n1 || true
   fi
 }
 
@@ -108,6 +110,17 @@ install_path() {
   fi
 }
 
+# Lower-case every name under scratch directory $1, deepest first so a
+# directory is renamed after what is in it (the streamed .download stays).
+lowercase_tree() {
+  local path base lower
+  while IFS= read -r -d '' path; do
+    base="${path##*/}"
+    lower="$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]')"
+    if [ "$base" != "$lower" ]; then mv -T "$path" "${path%/*}/$lower"; fi
+  done < <(find "$1" -mindepth 1 -depth -not -path "$1/.download*" -print0)
+}
+
 # Import manifest entry $1: unpack its paths from the newest matching
 # installer and move each one into the engine's data directory.
 import_game() {
@@ -126,6 +139,7 @@ import_game() {
   local path found
   while IFS= read -r path; do includes+=("$path"); done < <(field "$name" '.include[]')
   extract "$installer" "${includes[@]}"
+  if [ "$(field "$name" '.lowercase // false')" = true ]; then lowercase_tree "$tmp"; fi
   mkdir -p "$dest"
   for path in "${includes[@]}"; do
     # innoextract matches --include case-insensitively and keeps the
@@ -173,6 +187,19 @@ elif [ ! -d "$GOG_DIR" ]; then
   exit 0
 fi
 
+# Each game in its own subshell, so one that fails (a corrupt installer, a
+# path missing from it) does not stop the ones after it. The subshell runs
+# in the background and is waited for at once: one that `if` tested directly
+# would run with errexit switched off, even if it set -e again itself.
+status=0
 for name in "${pending[@]}"; do
-  import_game "$name"
+  (
+    trap cleanup EXIT
+    import_game "$name"
+  ) &
+  if ! wait "$!"; then
+    echo "$name: import failed (see above)" >&2
+    status=1
+  fi
 done
+exit "$status"

@@ -6,6 +6,43 @@
   ...
 }: let
   primaryUsername = config.primaryUser.name;
+  # Kernel modules nothing here uses; see boot.extraModprobeConfig below.
+  unusedKernelModules = [
+    # Obscure network protocols
+    "ax25"
+    "netrom"
+    "rose"
+    # Obscure filesystems
+    "adfs"
+    "affs"
+    "bfs"
+    "befs"
+    "cramfs"
+    "efs"
+    "exofs"
+    "freevxfs"
+    "gfs2"
+    "hfs"
+    "hpfs"
+    "jfs"
+    "minix"
+    "nilfs2"
+    "omfs"
+    "qnx4"
+    "qnx6"
+    "sysv"
+    "ufs"
+    # Network/Other
+    "ksmbd"
+    "tipc"
+    "sctp"
+    "dccp"
+    "rds"
+  ];
+  rpFilter =
+    if config.tailscale.enable or false
+    then 2
+    else 1;
 
   # Audit watch on the config repo (a flake setup: the real config lives in
   # the user's checkout, not /etc/nixos). Kept out of security.audit.rules
@@ -13,7 +50,7 @@
   # watch on a directory that does not exist -- a host without the checkout,
   # e.g. r230 -- fails with ENOENT and would take every later rule with it.
   # audit-rules-nixos loads these afterwards as optional ExecStartPost lines.
-  repoWatchRules = map (arch: "-a always,exit -F arch=${arch} -S openat,openat2 -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config") ["b64" "b32"];
+  repoWatchRules = map (arch: "-a always,exit -F arch=${arch} -F dir=${config.primaryUser.repoPath}/ -F perm=wa -F key=nixos-config") ["b64" "b32"];
 
   # ─── Shared AppArmor deny rules ──────────────────────────────────────
   # `deny` wins over `allow` when both match the same path, so these
@@ -23,6 +60,12 @@
   # Credentials, ragenix secrets, NAS/HAOS mounts, /etc/shadow, the
   # NixOS source tree (contains SSH pubkeys, hostnames, MQTT URLs).
   #
+  # A plain `deny` is silent: the access fails and nothing is logged, so the
+  # desktop notifier (apparmor-notify below) never hears of it. The credential
+  # rules are therefore `audit deny` — an app reaching for ~/.ssh or a ragenix
+  # secret is exactly the event worth a log line and a notification. /mnt and
+  # /etc/nixos stay silent: they are broad, and scanned for harmless reasons.
+  #
   # A `deny` can't be carved back open by a later allow, so the few exceptions
   # an app genuinely needs are taken out of the block itself:
   #   - readableSecrets: ragenix secret names the app reads by design (Chrome's
@@ -30,9 +73,15 @@
   #   - allow1Password: the browser bridge 1Password-BrowserSupport is exec'd
   #     by the browser and inherits its profile (`ix`), so denying 1Password's
   #     data dirs there would deny them to the bridge as well.
+  #   - allowClaude: same story for Claude Code's browser bridge, a native
+  #     messaging host under ~/.claude that Chrome starts.
+  #   - gameLibrary: a directory under /mnt the game launchers install from
+  #     (the GOG installers on the NAS). The rest of /mnt stays denied.
   apparmorDenySecrets = {
     readableSecrets ? [],
     allow1Password ? false,
+    allowClaude ? false,
+    gameLibrary ? null,
   }: let
     # agenix decrypts each secret to <secretsMountPoint>/<generation>/<name>
     # and points /run/agenix/<name> at it with a symlink. AppArmor mediates
@@ -42,41 +91,90 @@
     secretRules =
       if readableSecrets == []
       then ''
-        deny /run/agenix/** rwx,
-        deny ${config.age.secretsMountPoint}/** rwx,
+        audit deny /run/agenix/** rwx,
+        audit deny ${config.age.secretsMountPoint}/** rwx,
       ''
       else
         ''
-          deny ${config.age.secretsMountPoint}/*/ r,
+          audit deny ${config.age.secretsMountPoint}/*/ r,
         ''
         + lib.concatMapStrings (name: ''
-          deny "${config.age.secretsMountPoint}/*/${name}" rwx,
+          audit deny "${config.age.secretsMountPoint}/*/${name}" rwx,
         '')
         deniedSecrets;
   in
     ''
-      deny @{HOME}/.ssh/** rwx,
-      deny @{HOME}/.ssh/ rwx,
-      deny @{HOME}/.gnupg/** rwx,
-      deny @{HOME}/.gnupg/ rwx,
-      deny @{HOME}/.config/git/** rwx,
-      deny @{HOME}/.gitconfig rwx,
+      audit deny @{HOME}/.ssh/** rwx,
+      audit deny @{HOME}/.ssh/ rwx,
+      audit deny @{HOME}/.gnupg/** rwx,
+      audit deny @{HOME}/.gnupg/ rwx,
+      audit deny @{HOME}/.config/git/** rwx,
+      audit deny @{HOME}/.gitconfig rwx,
     ''
     + lib.optionalString (!allow1Password) ''
-      deny @{HOME}/.config/1Password/** rwx,
-      deny @{HOME}/.local/share/1Password/** rwx,
+      audit deny @{HOME}/.config/1Password/** rwx,
+      audit deny @{HOME}/.local/share/1Password/** rwx,
+    ''
+    + lib.optionalString (!allowClaude) ''
+      audit deny @{HOME}/.claude/** rwx,
+      audit deny @{HOME}/.claude.json rwx,
     ''
     + ''
-      deny @{HOME}/.local/share/kwalletd/** rwx,
-      deny @{HOME}/.local/share/keyrings/** rwx,
-      deny ${config.primaryUser.repoPath}/secrets/** rwx,
+      audit deny @{HOME}/.local/share/kwalletd/** rwx,
+      audit deny @{HOME}/.local/share/keyrings/** rwx,
+      audit deny ${config.primaryUser.repoPath}/secrets/** rwx,
+      # Tokens and logins kept outside the usual key stores: GitHub CLI,
+      # opencode (auth.json and the deployed knowledge files), the pam_u2f
+      # key handles, weechat's server passwords and logs, shell history.
+      audit deny @{HOME}/.config/gh/** rwx,
+      audit deny @{HOME}/.local/share/opencode/** rwx,
+      audit deny @{HOME}/.config/opencode/** rwx,
+      audit deny @{HOME}/.config/Yubico/** rwx,
+      audit deny @{HOME}/.weechat/** rwx,
+      audit deny @{HOME}/.config/weechat/** rwx,
+      audit deny @{HOME}/.local/share/weechat/** rwx,
+      audit deny @{HOME}/.local/share/zsh/** rwx,
+      audit deny @{HOME}/.zsh_history rwx,
+      audit deny @{HOME}/.bash_history rwx,
+      # Agent sockets. Denying the key files is not enough while an agent
+      # holding the unlocked keys will sign for anyone who can connect to its
+      # socket; connecting needs write access to the socket path.
+      audit deny /run/user/*/ssh-agent rw,
+      audit deny /run/user/*/gnupg/** rw,
+      audit deny /run/user/*/keyring/** rw,
+      audit deny @{HOME}/.1password/agent.sock rw,
     ''
     + secretRules
+    + (
+      if gameLibrary == null
+      then "deny /mnt/** rwx,\n"
+      else apparmorDenyTreeExcept "/mnt" gameLibrary
+    )
     + ''
-      deny /mnt/** rwx,
-      deny /etc/shadow rwx,
+      audit deny /etc/shadow rwx,
       deny /etc/nixos/** rwx,
     '';
+
+  # Deny everything under `root` except the subtree `keep`. AppArmor has no
+  # "all but this" and a deny cannot be re-opened, so this spells the
+  # exception out one character at a time: for /mnt and /mnt/omv/Games it
+  # emits /mnt/[^o]**, /mnt/o[^m]**, /mnt/om[^v]**, /mnt/omv[^/]**, … and
+  # finally /mnt/omv/Games[^/]**. A path survives only if it is a prefix of
+  # `keep` or lies below it. Falls back to denying all of `root` when `keep`
+  # is elsewhere or has characters that are special inside a [...] class.
+  apparmorDenyTreeExcept = root: keep: let
+    rel = lib.removePrefix "${root}/" keep;
+    safe = lib.hasPrefix "${root}/" keep && !(lib.hasSuffix "/" rel) && builtins.match "[A-Za-z0-9_./-]+" rel != null;
+    rule = prefix: char: "deny ${root}/${prefix}[^${char}]** rwx,\n";
+  in
+    if !safe
+    then "deny ${root}/** rwx,\n"
+    else
+      lib.concatStrings (lib.imap0 (i: char: rule (lib.substring 0 i rel) char) (lib.stringToCharacters rel))
+      + rule rel "/";
+
+  # Where the game launchers read installers from (modules/system/gaming).
+  gameLibrary = config.gaming.engines.gogLibrary or null;
 
   # Block 2: other browsers' profile dirs. Skipped in google-chrome's
   # own profile (it obviously needs to read its own data).
@@ -108,6 +206,18 @@
   # clicked in Discord ran kde-open under it, which could neither write its
   # ksycoca cache nor create its KIO worker socket ("Can not create a socket
   # for launching a KIO worker for protocol 'https'").
+  #
+  # No `change_profile`: a bare one lets the process switch itself to any
+  # profile, `unconfined` included (aa-exec -p unconfined), which turns the
+  # whole blocklist off. Nothing confined here asks for it — the Chrome and
+  # Electron sandboxes use namespaces and seccomp, not AppArmor transitions —
+  # and a refused attempt is logged.
+  #
+  # Known limit, not fixable in a blocklist: mount + userns + capability have
+  # to stay (bubblewrap, the Chrome sandbox), and a process holding them can
+  # bind-mount a denied directory to another path, where these path-based
+  # rules no longer match. The denies stop programs that read well-known
+  # paths, not ones written to get around AppArmor.
   apparmorPermissiveBase = ''
     /** rwlkmix,
     / rwlkmix,
@@ -121,45 +231,18 @@
     umount,
     pivot_root,
     ptrace,
-    change_profile,
     userns,
     mqueue,
     io_uring,
   '';
 in {
   boot = {
-    blacklistedKernelModules = [
-      # Obscure network protocols
-      "ax25"
-      "netrom"
-      "rose"
-      # Obscure filesystems
-      "adfs"
-      "affs"
-      "bfs"
-      "befs"
-      "cramfs"
-      "efs"
-      "exofs"
-      "freevxfs"
-      "gfs2"
-      "hfs"
-      "hpfs"
-      "jfs"
-      "minix"
-      "nilfs2"
-      "omfs"
-      "qnx4"
-      "qnx6"
-      "sysv"
-      "ufs"
-      # Network/Other
-      "ksmbd"
-      "tipc"
-      "sctp"
-      "dccp"
-      "rds"
-    ];
+    blacklistedKernelModules = unusedKernelModules;
+    # `blacklist` only stops a module being loaded automatically for a device
+    # or alias; a protocol module such as sctp or rds is still loaded on
+    # demand when any user opens a socket of that family. An `install` line
+    # makes every load attempt run `false` instead.
+    extraModprobeConfig = lib.concatMapStrings (name: "install ${name} ${pkgs.coreutils}/bin/false\n") unusedKernelModules;
     kernel.sysctl = {
       "kernel.kptr_restrict" = 2;
       "kernel.dmesg_restrict" = 1;
@@ -176,6 +259,12 @@ in {
       "net.ipv4.icmp_echo_ignore_broadcasts" = 1;
       "kernel.unprivileged_bpf_disabled" = 1;
       "net.core.bpf_jit_harden" = 2;
+      # Only root may trigger loading of a TTY line-discipline module (a
+      # recurring source of kernel bugs reachable by any user with a terminal).
+      "dev.tty.ldisc_autoload" = 0;
+      # userfaultfd handling of kernel-mode faults only for privileged
+      # processes. Already the kernel default; pinned so it stays that way.
+      "vm.unprivileged_userfaultfd" = 0;
       # No kernel.ftrace_enabled = 0: on this kernel (7.x, DYNAMIC_FTRACE) the
       # write returns EOPNOTSUPP, so it never applied and only failed
       # systemd-sysctl.service, making every switch exit 4.
@@ -186,9 +275,13 @@ in {
       # surface). Level 3 is the hardened-kernel max; treated as 2 on mainline.
       "kernel.perf_event_paranoid" = 3;
       # ── Network hardening (IPv4; IPv6 is disabled below) ──────────────
-      # Reverse-path filtering: drop spoofed source addresses.
-      "net.ipv4.conf.all.rp_filter" = 1;
-      "net.ipv4.conf.default.rp_filter" = 1;
+      # Reverse-path filtering: drop spoofed source addresses. Strict (1)
+      # except on Tailscale hosts: with an exit node or a subnet route in use,
+      # replies arrive on an interface other than the one the kernel would
+      # route back through, and strict mode drops them. Loose (2) still drops
+      # sources with no route at all, and is what Tailscale asks for.
+      "net.ipv4.conf.all.rp_filter" = rpFilter;
+      "net.ipv4.conf.default.rp_filter" = rpFilter;
       # Ignore ICMP redirects — a MITM can't reroute our traffic.
       "net.ipv4.conf.all.accept_redirects" = 0;
       "net.ipv4.conf.default.accept_redirects" = 0;
@@ -287,28 +380,45 @@ in {
           # filename — the one fact the rule exists to capture. They are the
           # payload of a file watch, not overhead.
 
-          # AppArmor configuration changes
-          "-a always,exit -F arch=b64 -S openat,openat2 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
-          "-a always,exit -F arch=b32 -S openat,openat2 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
+          # File rules carry no -S list on purpose. `-F perm=wa` already limits
+          # a rule to the syscalls that write or change attributes, and the
+          # earlier `-S openat,openat2` cut that down to opens only. Nothing
+          # here is edited in place: /etc/passwd, group and shadow are written
+          # to a temporary file and renamed over, and most of /etc is symlinks
+          # that are replaced, so rename, unlink, link, chmod and chown are the
+          # calls that matter, and none of them was recorded.
 
-          # Kernel module loading
+          # AppArmor configuration changes
+          "-a always,exit -F arch=b64 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
+          "-a always,exit -F arch=b32 -F dir=/etc/apparmor.d/ -F perm=wa -F key=apparmor_changes"
+
+          # Kernel module loading and unloading
           "-a always,exit -F arch=b64 -S init_module,finit_module -F key=module_insertion"
           "-a always,exit -F arch=b32 -S init_module,finit_module -F key=module_insertion"
+          "-a always,exit -F arch=b64 -S delete_module -F key=module_removal"
+          "-a always,exit -F arch=b32 -S delete_module -F key=module_removal"
 
           # Privilege escalation monitoring
-          "-a always,exit -F arch=b64 -S execve -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
-          "-a always,exit -F arch=b32 -S execve -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
+          "-a always,exit -F arch=b64 -S execve,execveat -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
+          "-a always,exit -F arch=b32 -S execve,execveat -C auid!=euid -F auid!=unset -F euid=0 -F key=privesc_execve"
 
           # NixOS configuration changes: see repoWatchRules -- they are loaded
           # separately, as optional rules, by audit-rules-nixos below.
 
+          # The whole generated /etc. Most files under /etc are symlinks into
+          # /etc/static, itself a symlink to the store that activation swaps on
+          # every switch, so one watch on that link records each change of
+          # system configuration (and anything else that repoints it).
+          "-a always,exit -F arch=b64 -F path=/etc/static -F perm=wa -F key=etc_static"
+          "-a always,exit -F arch=b32 -F path=/etc/static -F perm=wa -F key=etc_static"
+
           # Identity files monitoring
-          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/passwd -F perm=wa -F key=identity"
-          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/passwd -F perm=wa -F key=identity"
-          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/group -F perm=wa -F key=identity"
-          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/group -F perm=wa -F key=identity"
-          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/shadow -F perm=wa -F key=identity"
-          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/shadow -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b64 -F path=/etc/passwd -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b32 -F path=/etc/passwd -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b64 -F path=/etc/group -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b32 -F path=/etc/group -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b64 -F path=/etc/shadow -F perm=wa -F key=identity"
+          "-a always,exit -F arch=b32 -F path=/etc/shadow -F perm=wa -F key=identity"
 
           # Privileged command execution. Watches the binary the setuid
           # wrapper execs (security.wrappers.doas.source, a store path), not
@@ -320,23 +430,23 @@ in {
           # execve with euid 0, so nothing is lost.
         ]
         ++ lib.optionals config.security.doas.enable [
-          "-a always,exit -F arch=b64 -S execve -F path=${config.security.wrappers.doas.source} -F key=privileged"
-          "-a always,exit -F arch=b32 -S execve -F path=${config.security.wrappers.doas.source} -F key=privileged"
+          "-a always,exit -F arch=b64 -S execve,execveat -F path=${config.security.wrappers.doas.source} -F key=privileged"
+          "-a always,exit -F arch=b32 -S execve,execveat -F path=${config.security.wrappers.doas.source} -F key=privileged"
         ]
         ++ [
           # Network configuration changes
-          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
-          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
-          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
-          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
+          "-a always,exit -F arch=b64 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
+          "-a always,exit -F arch=b32 -F path=/etc/hosts -F perm=wa -F key=network_modifications"
+          "-a always,exit -F arch=b64 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
+          "-a always,exit -F arch=b32 -F path=/etc/resolv.conf -F perm=wa -F key=network_modifications"
 
           # Privilege configuration changes
-          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
-          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
+          "-a always,exit -F arch=b64 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
+          "-a always,exit -F arch=b32 -F path=/etc/doas.conf -F perm=wa -F key=privileged_modifications"
 
           # SSH configuration changes
-          "-a always,exit -F arch=b64 -S openat,openat2 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
-          "-a always,exit -F arch=b32 -S openat,openat2 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
+          "-a always,exit -F arch=b64 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
+          "-a always,exit -F arch=b32 -F path=/etc/ssh/sshd_config -F perm=wa -F key=sshd_config"
         ];
     };
     auditd = {
@@ -361,7 +471,10 @@ in {
         # auditd recreates audit.log on every rotation as root:root 0600,
         # which would undo the systemd.tmpfiles rules below (they only run at
         # boot) and break the user-session aa-notify that tails this file.
-        log_group = "wheel";
+        # A group of its own rather than wheel: the trail holds every
+        # privileged command line, and wheel is "may use doas", not "may read
+        # the audit log".
+        log_group = "auditlog";
       };
     };
     apparmor = {
@@ -379,10 +492,6 @@ in {
         # Safe to start in `enforce` because we're not introducing any
         # restriction the app was already hitting; we're only blocking
         # paths it had no business reading in the first place.
-        #
-        # Allowed `change_profile` so chrome-sandbox / electron sandbox
-        # can transition renderers — no child profiles defined yet, but
-        # the rule has to be present to permit the syscall.
 
         # Google Chrome — keep access to its own ~/.config/google-chrome
         #
@@ -409,6 +518,7 @@ in {
               ${apparmorDenySecrets {
               readableSecrets = ["chrome-enrolment"];
               allow1Password = true;
+              allowClaude = true;
             }}
               ${apparmorDenyOtherBrowsers}
             }
@@ -464,6 +574,9 @@ in {
         # "disconnected path" that /** never matches — without the flag bwrap
         # dies with "setting up uid map: Permission denied".
         #
+        # /mnt is denied except the GOG installer directory on the NAS
+        # (gameLibrary), which Lutris, Heroic and Wine install from.
+        #
         # `ix` on `/** rwlkmix` makes child processes (Proton, game .exe
         # under Wine, Steam Runtime helpers) inherit this profile, so we
         # don't need to enumerate every game binary.
@@ -475,49 +588,49 @@ in {
 
             profile games-steam /nix/store/*-steam-*/bin/steam flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-lutris /nix/store/*-lutris-*/bin/lutris flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-wine /nix/store/*-wine-*/bin/wine flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-wine64 /nix/store/*-wine-*/bin/wine64 flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-wineserver /nix/store/*-wine-*/bin/wineserver flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-gamescope /nix/store/*-gamescope-*/bin/gamescope flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
 
             profile games-heroic /nix/store/*-heroic-unwrapped-*/bin/heroic flags=(enforce, attach_disconnected, mediate_deleted) {
               ${apparmorPermissiveBase}
-              ${apparmorDenySecrets {}}
+              ${apparmorDenySecrets {inherit gameLibrary;}}
               ${apparmorDenyOtherBrowsers}
               ${apparmorDenyChrome}
             }
@@ -582,17 +695,26 @@ in {
       ];
     };
   };
+  # Readers of /var/log/audit (see security.auditd.settings.log_group).
+  users.groups.auditlog.members = [primaryUsername];
   # Firejail for ad-hoc sandboxing (e.g., firejail --private ./untrusted-binary)
-  # No wrapped binaries - AppArmor handles everyday apps
-  programs.firejail.enable = true;
+  # No wrapped binaries - AppArmor handles everyday apps. It is a setuid-root
+  # binary, so it stays off the server, where nothing untrusted is run by hand.
+  programs.firejail.enable = machineType != "server";
   systemd = {
-    # Allow wheel group to read audit logs, so the user-session aa-notify can
-    # tail them. These only run at boot and auditd rewrites the log's
-    # ownership when it starts and on every rotation, so they are the
-    # belt to `security.auditd.settings.log_group = "wheel"`'s braces.
+    # Where audit records go, on purpose: auditd's /var/log/audit/audit.log is
+    # the local trail (ausearch, aa-notify), and Alloy ships that file to
+    # Loki as job="audit" for the off-box copy (modules/services/alloy).
+    # journald's own copy through this socket only duplicated them and ate
+    # into the 2G journal cap, pushing ordinary logs out before 7 days.
+    sockets.systemd-journald-audit.enable = false;
+    # Allow the auditlog group to read audit logs, so the user-session
+    # aa-notify can tail them. These only run at boot and auditd rewrites the
+    # log's ownership when it starts and on every rotation, so they are the
+    # belt to `security.auditd.settings.log_group = "auditlog"`'s braces.
     tmpfiles.rules = [
-      "d /var/log/audit 0750 root wheel - -"
-      "f /var/log/audit/audit.log 0640 root wheel - -"
+      "d /var/log/audit 0750 root auditlog - -"
+      "f /var/log/audit/audit.log 0640 root auditlog - -"
       # lynis-scan writes --report-file here; without the dir the weekly
       # report is silently lost (the service redirects output to /dev/null).
       "d /var/log/lynis 0750 root wheel - -"

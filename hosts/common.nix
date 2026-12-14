@@ -46,13 +46,13 @@ in {
     then pkgs.linuxPackages
     else pkgs.linuxPackages_latest
   );
-  # Kernel ≥ 7.0 builds DAMON_STAT=y with DAMON_STAT_ENABLED_DEFAULT=y, so a
-  # kdamond kernel thread samples memory-access patterns from boot (~9% of a
-  # core observed on the desktop) for telemetry nothing here consumes. Scoped
-  # to workstations: servers run the stable 6.12 kernel without DAMON_STAT,
-  # where the unknown param would only log a boot-time notice.
+  # nixpkgs builds DAMON_STAT=y on every kernel from 6.17 (common-config.nix),
+  # and the kernel enables it by default, so a kdamond kernel thread samples
+  # memory-access patterns from boot (~9% of a core observed on the desktop)
+  # for telemetry nothing here consumes. Applies to all hosts: the servers'
+  # default kernel is 6.18, which has it too.
   boot.kernelParams =
-    lib.optionals (machineType != "server") ["damon_stat.enabled=0"]
+    ["damon_stat.enabled=0"]
     # Let the boot-time fsck actually repair. systemd-fsck defaults to
     # fsck.repair=preen (`fsck -a`), which fixes only trivial damage; real
     # damage after a hard reset -- the desktop's suspend freezes -- makes it
@@ -75,10 +75,12 @@ in {
   # instead (systemd.enableEmergencyMode).
   boot.initrd.systemd.emergencyAccess = mkDefault true;
   # boot.tmp is fully configured in modules/system/security.nix (with tmpfsSize).
-  services.fwupd.enable = true;
+  # Firmware updates need real hardware; the server is a Proxmox guest
+  # (hosts/r230-nixos imports profiles/qemu-guest.nix) with none to flash.
+  services.fwupd.enable = machineType != "server";
   # Userspace OOM-prevention daemon — workstations only. Its value is keeping
   # an interactive session responsive during swap thrash, which doesn't apply
-  # to the headless, swapless r230; there, per-container mem_limit plus the
+  # to the headless r230 (zram swap only); there, per-container mem_limit plus the
   # kernel cgroup OOM killer handle memory pressure more surgically than
   # nohang's host-wide process-size heuristic would.
   services.nohang = {

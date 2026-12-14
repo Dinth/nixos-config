@@ -34,13 +34,12 @@ in {
         # Wherever there's something to type into — desktop and tablet, not the
         # server. Same gate dictionaries.nix uses.
         #
-        # On the tablet this claims kwinrc [Wayland] InputMethod, which KWin
-        # also offers to maliit-keyboard (kde.nix, tablet-only) for the
-        # on-screen keyboard; it allows exactly one. Nothing is lost today —
-        # that key isn't declared anywhere, and plasma-manager runs with
-        # overrideConfig = true, so it strips any value set by hand in the
-        # Virtual Keyboard KCM on the next activation. Wiring maliit up would
-        # mean declaring it here too, and then picking one.
+        # This claims kwinrc [Wayland] InputMethod, the one input-method slot
+        # KWin has. The on-screen keyboard (Plasma Keyboard) needs the same
+        # slot, so a host gets one or the other: the tablet turns this off in
+        # its configuration.nix, and kde.nix then gives the slot to the
+        # keyboard. Japanese is not typed on the tablet as a result — nixpkgs
+        # builds Plasma Keyboard without its optional anthy composer.
         default = config.graphical.enable;
         description = "Enable the fcitx5 input method with Japanese (mozc) support.";
       };

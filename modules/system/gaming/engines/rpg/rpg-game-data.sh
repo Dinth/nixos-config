@@ -39,7 +39,23 @@ trap cleanup EXIT
 # Print the newest file under library subdirectory $1 matching glob $2,
 # looking $3 levels deep (default 2); nothing if there is none.
 find_installer() {
-  find "$GOG_DIR/$1" -maxdepth "${3:-2}" -type f -iname "$2" 2>/dev/null | sort -V | tail -n1
+  # `|| true`: an unreadable folder must not end the import under pipefail.
+  find "$GOG_DIR/$1" -maxdepth "${3:-2}" -type f -iname "$2" 2>/dev/null | sort -V | tail -n1 || true
+}
+
+# Mod archives in the library's */mods/ folders, newest version last. Listed
+# once, before the per-game steps start, instead of one walk of the whole
+# NAS library for every mod glob on every login.
+mod_files=()
+# Print the newest archive in mod_files whose name matches glob $1, or
+# nothing.
+find_mod() {
+  local f best=""
+  for f in "${mod_files[@]}"; do
+    # shellcheck disable=SC2254 # $1 is a glob on purpose
+    case "${f##*/}" in $1) best="$f" ;; esac
+  done
+  printf '%s' "$best"
 }
 
 # Fresh scratch directory next to the destinations (same filesystem, so the
@@ -187,7 +203,7 @@ arcanum_extras() {
   local dest="$DATA_HOME/arcanum-ce" glob archive marker root sub changed=0
   if [ ! -e "$dest/arcanum-ce.cfg" ]; then return 0; fi
   for glob in "${arcanum_extra[@]}"; do
-    archive="$(find "$GOG_DIR" -mindepth 3 -maxdepth 3 -path '*/mods/*' -type f -name "$glob" 2>/dev/null | sort -V | tail -n1)"
+    archive="$(find_mod "$glob")"
     if [ -z "$archive" ]; then
       echo "arcanum: mod $glob not in a mods/ folder of $GOG_DIR, skipping it" >&2
       continue
@@ -273,7 +289,7 @@ install_gothic() {
     return 0
   fi
   installer="$(gothic_installers "$game" | grep "/$language/" | tail -n1 || true)"
-  if [ -z "$installer" ]; then installer="$(gothic_installers "$game" | tail -n1)"; fi
+  if [ -z "$installer" ]; then installer="$(gothic_installers "$game" | tail -n1 || true)"; fi
   if [ -z "$installer" ]; then
     echo "$name: no installer under $GOG_DIR, skipping"
     return 1
@@ -298,7 +314,7 @@ add_gothic_mods() {
   local name="$1" dest="$DATA_HOME/$1" glob archive marker
   shift
   for glob in "$@"; do
-    archive="$(find "$GOG_DIR" -mindepth 3 -maxdepth 3 -path '*/mods/*' -type f -name "$glob" 2>/dev/null | sort -V | tail -n1)"
+    archive="$(find_mod "$glob")"
     if [ -z "$archive" ]; then
       echo "$name: mod $glob not in a mods/ folder of $GOG_DIR, skipping it" >&2
       continue
@@ -348,6 +364,8 @@ if [ ! -d "$GOG_DIR" ]; then
   echo "GOG library $GOG_DIR not reachable; will retry on next start"
   exit 0
 fi
+
+mapfile -t mod_files < <(find "$GOG_DIR" -mindepth 3 -maxdepth 3 -path '*/mods/*' -type f 2>/dev/null | sort -V)
 
 status=0
 

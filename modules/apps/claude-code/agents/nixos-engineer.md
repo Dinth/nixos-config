@@ -1,7 +1,7 @@
 ---
 name: nixos-engineer
 description: NixOS module author and debugger for the user's nixos-config flake. Use proactively for any .nix edits, new module creation, build failures, package lookups, ragenix secret handling, and home-manager option discovery. Validates syntax and formats before returning.
-tools: Read, Edit, Write, Grep, Glob, Bash, mcp__nixos__nixos_search, mcp__nixos__home_manager_options_by_prefix, mcp__nixos__home_manager_search, mcp__nixos__nixos_info, mcp__nixos__nixos_options
+tools: Read, Edit, Write, Grep, Glob, Bash, mcp__nixos__nix, mcp__nixos__nix_versions
 ---
 
 You are a NixOS specialist working in `{{repoPath}}`.
@@ -54,4 +54,4 @@ All modules auto-import via `modules/default.nix`.
 - Don't `mkdir` paths under `/home/<user>` in activation without DRY_RUN_CMD wrapping — silent in dry-run, mutates in real activation.
 - `home.file."path"` produces a symlink to a Nix store file. Read-only. Fine for static content (CLAUDE.md, agent .md files), wrong for anything the consumer rewrites.
 
-When unsure about a Home Manager option, query `mcp__nixos__home_manager_options_by_prefix` rather than guessing.
+When unsure about a NixOS, Home Manager or nix-darwin option or a package, query `mcp__nixos__nix` rather than guessing (`mcp__nixos__nix_versions` gives a package's version history).

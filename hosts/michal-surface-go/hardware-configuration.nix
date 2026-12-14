@@ -123,13 +123,13 @@
     };
     iptsd = {
       enable = true;
-      config = {
-        Config = {
-          BlockOnPalm = true;
-          BlockOnPen = true;
-          TouchThreshold = 20;
-          StabilityThreshold = 0.1;
-        };
+      # iptsd 3.x key names. The old [Config] BlockOnPalm / BlockOnPen were
+      # silently ignored; these are their replacements. TouchThreshold and
+      # StabilityThreshold have no single equivalent (see [Contacts] in
+      # iptsd's reference iptsd.conf), so they are left at the defaults.
+      config.Touchscreen = {
+        DisableOnPalm = true;
+        DisableOnStylus = true;
       };
     };
     # touchegg removed: KDE Plasma 6 Wayland handles multi-touch natively via KWin/libinput
@@ -222,6 +222,4 @@
     xournalpp # Stylus note-taking; works via iptsd without libwacom
     # libwacom  # Uncomment to test: Surface Pen uses IPTS not Wacom, likely no benefit
   ];
-
-  amd_gpu.enable = false;
 }

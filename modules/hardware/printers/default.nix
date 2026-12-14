@@ -41,17 +41,21 @@ in {
           canon-cups-ufr2
           cups-filters
         ];
-        browsing = true;
+        # The one printer is declared statically below, so nothing needs to
+        # be discovered: no cups-browsed (on by default wherever Avahi runs;
+        # it adds queues for whatever printers a network announces), and no
+        # advertising of this host's own queues.
+        browsing = false;
+        browsed.enable = false;
         extraConf = ''
           DefaultPaperSize A4
         '';
         cups-pdf.enable = false;
       };
-      avahi.settings.publish = {
-        disable-publishing = false;
-        disable-user-service-publishing = false;
-        publish-addresses = true;
-      };
+      # No avahi.publish: it announced this host and its services by mDNS on
+      # every network it joined, which a print client has no use for. Avahi
+      # itself stays on (modules/system/networking.nix) for resolving .local
+      # names and for sane-airscan's scanner discovery.
     };
     hardware.sane = {
       enable = true;

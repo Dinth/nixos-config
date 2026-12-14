@@ -31,6 +31,8 @@ in {
         "git show"
         "git branch"
         "git remote"
+        # opencode only: Claude Code's ask on `git config` (askBash) wins
+        # over any allow, so there these two still prompt.
         "git config --get"
         "git config --list"
         "git rev-parse"
@@ -80,6 +82,10 @@ in {
         "cat"
         "head"
         "tail"
+        # RTK's hook rewrites cat/head/tail to `rtk read`, not `rtk cat`, so
+        # the mirrors of the three above never match the rewritten command.
+        # (Mirrored again as `rtk rtk read`, which is harmless.)
+        "rtk read"
         "less"
         "wc"
         "sort"
@@ -154,7 +160,8 @@ in {
         # Docker read-only
         "docker ps"
         "docker logs"
-        "docker inspect"
+        # docker inspect is in askBash: it prints each container's
+        # environment, secrets included.
         "docker images"
         "docker stats"
         "docker version"
@@ -235,6 +242,13 @@ in {
         "yq*-i*" # also --inplace
         "journalctl*--vacuum*"
         "journalctl*--rotate*"
+        # Print the environment, which `env` is gated for (see askBash).
+        "jq*env*" # jq -n env
+        "jq*ENV*" # jq -n '$ENV'
+        "yq*env*" # env(), strenv()
+        "yq*ENV*"
+        "ps* e*" # BSD-style `e`: ps e, ps aux e
+        "ps*eww*"
       ];
     };
 
@@ -305,6 +319,9 @@ in {
         "mount"
         # See description above.
         "env"
+        "printenv"
+        # Prints each container's Config.Env.
+        "docker inspect"
         # Moved out of readOnlyBash (see the notes there).
         "qdbus"
         "docker compose config"
@@ -323,7 +340,12 @@ in {
         it needs inline in modules/apps/opencode.
       '';
       default = [
-        "mcp__nixos__home_manager_options_by_prefix"
+        # mcp-nixos 2.x has two tools: `nix` (search/info/options over
+        # nixpkgs, NixOS, Home Manager, nix-darwin, flakes) and
+        # `nix_versions` (package version history). The 1.x names
+        # (home_manager_options_by_prefix, nixos_search, ...) no longer exist.
+        "mcp__nixos__nix"
+        "mcp__nixos__nix_versions"
         # Grafana MCP — read-only queries only.
         "mcp__grafana__query_prometheus"
         "mcp__grafana__query_prometheus_histogram"
@@ -411,7 +433,8 @@ in {
         "place_limit_order"
         "place_stop_order"
         "place_stop_limit_order"
-        "cancel_order"
+        "cancel_order_by_id" # the server's tool name
+        "cancel_order" # older name, kept in case it returns
         "create_pie"
         "update_pie"
         "duplicate_pie"
@@ -516,7 +539,8 @@ in {
         # the mount point elsewhere needs it as a needle of its own.
         [secretsDir]
         ++ lib.optional (!lib.hasPrefix secretsDir mountPoint) mountPoint
-        ++ [".ssh/id_"];
+        # /proc/<pid>/environ: another process's environment, tokens included.
+        ++ [".ssh/id_" "/environ"];
     };
   };
 

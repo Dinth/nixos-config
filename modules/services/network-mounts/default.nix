@@ -209,12 +209,12 @@ in {
       # The mountpoints mirror the server paths under /mnt/omv so existing
       # /mnt/omv/Data and /mnt/omv/opt/docker references keep working.
       fileSystems."/mnt/omv/Data" = {
-        device = "root@10.10.1.13:/Data";
+        device = "root@${config.homeNetwork.hosts.omv}:/Data";
         fsType = "fuse.sshfs";
         options = sshfsOptions;
       };
       fileSystems."/mnt/omv/opt/docker" = {
-        device = "root@10.10.1.13:/opt/docker";
+        device = "root@${config.homeNetwork.hosts.omv}:/opt/docker";
         fsType = "fuse.sshfs";
         options = sshfsOptions;
       };

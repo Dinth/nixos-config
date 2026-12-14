@@ -86,7 +86,6 @@
       # "nmi_watchdog=1" # TEMPORARY: arm NMI watchdog (prerequisite for hardlockup_panic)
       # "softlockup_panic=1" # TEMPORARY: convert >20s kernel-side stalls into panic so pstore captures them
       # "hardlockup_panic=1" # TEMPORARY: convert CPU-stuck-with-irqs-off hangs into panic so pstore captures them
-      "split_lock_mitigate=0" # Disable split-lock throttling; recovers FPS in Wine/Proton games doing atomic split-lock ops
     ];
     extraModprobeConfig = ''
       options it87 ignore_resource_conflict=1
@@ -99,8 +98,14 @@
       "vm.swappiness" = 10;
       "vm.max_map_count" = 2147483642; # 64GB RAM + EAC/BattlEye titles (Hogwarts Legacy, Star Citizen) need this raised from the kernel default
       "vm.vfs_cache_pressure" = 50; # more memory for filesystem data
-      "vm.dirty_ratio" = 30;
-      "vm.dirty_background_ratio" = 15;
+      # Absolute limits instead of vm.dirty_ratio / dirty_background_ratio
+      # (which were 30 / 15): a percentage of 62 GiB let many GB of written
+      # data sit in RAM, so a copy to a slow card (the dashcam SD) reported
+      # "done" minutes before it was on the card. Start writeback at 256 MiB
+      # and throttle writers at 1 GiB; NVMe drains that in about a second.
+      # Setting the *_bytes knobs zeroes the matching *_ratio ones.
+      "vm.dirty_background_bytes" = 268435456;
+      "vm.dirty_bytes" = 1073741824;
       "net.core.default_qdisc" = "fq";
       "net.ipv4.tcp_congestion_control" = "bbr";
     };
@@ -236,11 +241,16 @@
       # also could not have been switched on as-is: pulse.min.req exceeded
       # pulse.max.req, and module-protocol-pulse was loaded into the main daemon,
       # where it would contend with pipewire-pulse for the native socket. Audio
-      # has run on the defaults all along. To get rate switching for the DAC,
-      # write flat keys, e.g.
-      #   extraConfig.pipewire."92-clock"."context.properties"
-      #     ."default.clock.allowed-rates" = [44100 48000 88200 96000];
+      # has run on the defaults all along.
       #
+      # Rate switching for the DAC, in flat keys for the reason above. With
+      # only 48000 allowed, 44.1 kHz material (most music) was resampled; now
+      # the graph follows the stream. PipeWire changes the rate only while
+      # nothing is playing, so it never switches under a running stream.
+      # Check with `pw-metadata -n settings` (clock.allowed-rates) and the
+      # RATE column of `pw-top` while a 44.1 kHz file plays.
+      extraConfig.pipewire."92-clock"."context.properties"."default.clock.allowed-rates" = [44100 48000 88200 96000];
+
       # Enhanced WirePlumber configuration to prevent audio suspension
       # This fixes: 1) Delay when starting playback, 2) White noise on device wake
       wireplumber.extraConfig = {

@@ -7,6 +7,15 @@
   inherit (lib) mkIf mkOption;
   cfg = config.wazuh;
 
+  # The daemons the fork's module defines (a unit and a wrapper for each).
+  wazuhDaemons = [
+    "wazuh-agentd"
+    "wazuh-execd"
+    "wazuh-logcollector"
+    "wazuh-modulesd"
+    "wazuh-syscheckd"
+  ];
+
   # Replacement for the fork's broken agent-auth ExecStart: upstream chains
   # `agent-auth … && touch /var/ossec/.agent-registered` directly in
   # ExecStart, but systemd runs no shell there — the `&& touch …` is passed
@@ -15,8 +24,13 @@
   # enrolment, which the manager rejects with "Duplicate agent name". Treat a
   # populated client.keys (the real enrolment state) as already-registered
   # and create the marker properly.
+  #
+  # The enrolment password is only needed for this one call, so the copy the
+  # unit's ExecStartPre drops into authd.pass is deleted again on the way out,
+  # whether enrolment worked or not.
   enrolScript = pkgs.writeShellScript "wazuh-agent-enrol" ''
     set -euo pipefail
+    trap 'rm -f /var/ossec/etc/authd.pass' EXIT
     if [ ! -s /var/ossec/etc/client.keys ]; then
       ${config.services.wazuh-agent.package}/bin/agent-auth \
         -m ${cfg.managerHost} -p ${toString cfg.registrationPort}
@@ -83,7 +97,39 @@ in {
       manager.port = cfg.managerPort;
       registration.host = cfg.managerHost;
       registration.port = cfg.registrationPort;
+      # The fork starts from Wazuh's stock (Debian-shaped) agent config, whose
+      # file-integrity list is /etc, /usr/bin, /usr/sbin, /bin, /sbin and
+      # /boot: on NixOS those are absent or full of symlinks into the store,
+      # so it sees almost nothing change. Add the places where a change means
+      # something here:
+      #   - /nix/var/nix/profiles: every new system or user generation.
+      #   - /etc/ssh/authorized_keys.d: who may log in. The entries are links
+      #     into the store, hence follow_symbolic_link.
+      #   - /var/lib/komodo (Periphery hosts): the deployed stacks.
+      # /root/.ssh is left out: the daemons run as the wazuh user, which
+      # cannot read it.
+      extraConfig = ''
+        <ossec_config>
+          <syscheck>
+            <directories check_all="yes" realtime="yes" follow_symbolic_link="yes">/etc/ssh/authorized_keys.d</directories>
+            <directories check_all="yes" realtime="yes">/nix/var/nix/profiles</directories>
+            ${lib.optionalString (config.komodo-periphery.enable or false) ''<directories check_all="yes">/var/lib/komodo</directories>''}
+          </syscheck>
+        </ossec_config>
+      '';
     };
+
+    # The fork installs its five daemons as setuid+setgid wrappers owned by
+    # wazuh, with the default mode, which lets every local user execute them:
+    # any account could start a daemon as wazuh with a config file of its own
+    # choosing (-c). Only the units run them, and those already run as wazuh,
+    # so drop the "other" execute bit.
+    # Hosts enrolled before the enrol script cleaned up after itself still
+    # have the password lying in authd.pass, and the enrolment unit never runs
+    # again there (its marker file exists). Remove the leftover.
+    systemd.tmpfiles.rules = ["r /var/ossec/etc/authd.pass"];
+
+    security.wrappers = lib.genAttrs wazuhDaemons (_: {permissions = "u+rx,g+x";});
 
     systemd.services =
       {
@@ -101,13 +147,7 @@ in {
       # stays dead until the next reboot. Restart them automatically; the
       # start-limit guard stops a genuinely broken daemon from flapping
       # forever.
-      // lib.genAttrs [
-        "wazuh-agentd"
-        "wazuh-execd"
-        "wazuh-logcollector"
-        "wazuh-modulesd"
-        "wazuh-syscheckd"
-      ] (_: {
+      // lib.genAttrs wazuhDaemons (_: {
         serviceConfig = {
           Restart = "on-failure";
           RestartSec = "30s";

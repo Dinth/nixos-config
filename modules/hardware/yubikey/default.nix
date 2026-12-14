@@ -74,6 +74,15 @@ in {
         control = "sufficient";
       };
     }))
+    # A desktop notification whenever a key is waiting for a touch: doas
+    # (pam_u2f above), an ssh sk-key, a browser passkey or gpg. The cue text
+    # only shows in the terminal that asked, which is no help when that
+    # terminal is behind another window or the request came from a GUI.
+    # Session service, so only where there is a desktop to notify; nix-darwin
+    # does not have the option at all, hence optionalAttrs.
+    (lib.optionalAttrs (!isDarwin) (mkIf (cfg.enable && config.graphical.enable) {
+      programs.yubikey-touch-detector.enable = true;
+    }))
     # Yubico Authenticator on the Macs comes from Mosyle (Apps and Books).
     (mkIf (cfg.enable && config.graphical.enable && !isDarwin) {
       environment.systemPackages = with pkgs; [

@@ -12,6 +12,9 @@
   # container logs in Loki, and no host without one can produce them.
   dockerLogs = config.docker.enable;
   unixSocket = lib.hasPrefix "unix://" cfg.dockerHost;
+  # The audit trail is shipped from auditd's own file: journald does not
+  # receive audit records (modules/system/security.nix).
+  auditLog = config.security.auditd.enable;
 
   # `host` is injected as a static label here rather than derived from the
   # journal's _HOSTNAME field — we know the hostname at Nix eval time, and
@@ -22,9 +25,18 @@
       // Where to ship the logs. external_labels applies `host` to every stream
       // this instance writes — journal and Docker alike — so neither source
       // needs a host rule of its own.
+      //
+      // max_backoff_retries = 0 means "keep retrying". The default is 10 tries
+      // with a backoff capped at 5 minutes, after which the batch is thrown
+      // away, so any Loki outage longer than about 8 minutes (a NAS reboot,
+      // an update) left a hole in the logs. While a batch is being retried
+      // nothing new is read, so the journal cursor and the Docker log offsets
+      // stay where they are and shipping resumes from there; journald's own
+      // retention is the buffer.
       loki.write "omv_loki" {
         endpoint {
           url = "${cfg.lokiUrl}"
+          max_backoff_retries = 0
         }
         external_labels = {
           host = "${config.networking.hostName}",
@@ -106,6 +118,18 @@
         }
       }
     ''
+    + lib.optionalString auditLog ''
+
+      // auditd's log, one line per record, raw. Not through drop_noise: that
+      // is journal-only. auditd rotates by renaming; the tailer reopens.
+      loki.source.file "audit" {
+        targets    = [{
+          __path__ = "/var/log/audit/audit.log",
+          job      = "audit",
+        }]
+        forward_to = [loki.write.omv_loki.receiver]
+      }
+    ''
     + lib.optionalString dockerLogs ''
 
       // ---------------------------------------------------------------------
@@ -168,7 +192,8 @@ in {
 
     lokiUrl = mkOption {
       type = types.str;
-      default = "http://10.10.1.13:3100/loki/api/v1/push";
+      default = "http://${config.homeNetwork.hosts.omv}:3100/loki/api/v1/push";
+      defaultText = "http://<homeNetwork.hosts.omv>:3100/loki/api/v1/push";
       description = "Loki push URL. Default targets the omv loki stack.";
     };
 
@@ -205,7 +230,9 @@ in {
     # systemd unit list options merge by concatenation, so this appends to
     # that list rather than replacing it.
     systemd.services.alloy.serviceConfig.SupplementaryGroups =
-      lib.optionals (dockerLogs && unixSocket) ["docker"];
+      lib.optionals (dockerLogs && unixSocket) ["docker"]
+      # Reads /var/log/audit (0750 root:auditlog, see security.nix).
+      ++ lib.optionals auditLog ["auditlog"];
 
     # Self-heal the read offsets. They are runtime state under the
     # StateDirectory, which no rebuild touches, and alloy refuses to start on

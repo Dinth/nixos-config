@@ -15,7 +15,7 @@
    <GroupState-SearchFor-IsHidden>false</GroupState-SearchFor-IsHidden>
   </metadata>
  </info>
- <bookmark href="file:///home/michal">
+ <bookmark href="file://@HOME@">
   <title>Home</title>
   <info>
    <metadata owner="http://freedesktop.org">
@@ -27,7 +27,7 @@
    </metadata>
   </info>
  </bookmark>
- <bookmark href="file:///home/michal/Desktop">
+ <bookmark href="file://@HOME@/Desktop">
   <title>Desktop</title>
   <info>
    <metadata owner="http://freedesktop.org">
@@ -39,7 +39,7 @@
    </metadata>
   </info>
  </bookmark>
- <bookmark href="file:///home/michal/Documents">
+ <bookmark href="file://@HOME@/Documents">
   <title>Documents</title>
   <info>
    <metadata owner="http://freedesktop.org">
@@ -51,7 +51,7 @@
    </metadata>
   </info>
  </bookmark>
- <bookmark href="file:///home/michal/Downloads">
+ <bookmark href="file://@HOME@/Downloads">
   <title>Downloads</title>
   <info>
    <metadata owner="http://freedesktop.org">
@@ -63,7 +63,7 @@
    </metadata>
   </info>
  </bookmark>
- <bookmark href="file:///home/michal/Music">
+ <bookmark href="file://@HOME@/Music">
   <title>Music</title>
   <info>
    <metadata owner="http://freedesktop.org">
@@ -75,7 +75,7 @@
    </metadata>
   </info>
  </bookmark>
- <bookmark href="file:///home/michal/Pictures">
+ <bookmark href="file://@HOME@/Pictures">
   <title>Pictures</title>
   <info>
    <metadata owner="http://freedesktop.org">
@@ -87,7 +87,7 @@
    </metadata>
   </info>
  </bookmark>
- <bookmark href="file:///home/michal/Videos">
+ <bookmark href="file://@HOME@/Videos">
   <title>Videos</title>
   <info>
    <metadata owner="http://freedesktop.org">
@@ -124,40 +124,7 @@
   </info>
  </bookmark>
  <separator/>
- <bookmark href="file:///mnt/VM">
-  <title>VM</title>
-  <info>
-   <metadata owner="http://freedesktop.org">
-    <bookmark:icon name="folder-network"/>
-   </metadata>
-   <metadata owner="http://www.kde.org">
-    <ID>1750682635/0</ID>
-   </metadata>
-  </info>
- </bookmark>
- <bookmark href="file:///mnt/haos">
-  <title>Home Assistant</title>
-  <info>
-   <metadata owner="http://freedesktop.org">
-    <bookmark:icon name="folder-network"/>
-   </metadata>
-   <metadata owner="http://www.kde.org">
-    <ID>1750682635/1</ID>
-   </metadata>
-  </info>
- </bookmark>
- <bookmark href="file:///mnt/omv">
-  <title>OMV Server</title>
-  <info>
-   <metadata owner="http://freedesktop.org">
-    <bookmark:icon name="folder-network"/>
-   </metadata>
-   <metadata owner="http://www.kde.org">
-    <ID>1751920796/0</ID>
-   </metadata>
-  </info>
- </bookmark>
- <separator/>
+@NETWORK_PLACES@ <separator/>
  <bookmark href="remote:/">
   <title>Network</title>
   <info>

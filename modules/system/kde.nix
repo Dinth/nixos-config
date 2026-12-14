@@ -32,53 +32,58 @@ in {
       };
       accounts-daemon.enable = true;
     };
-    environment.systemPackages = with pkgs;
-      [
-        kdePackages.korganizer
-        kdePackages.kontact
-        kdePackages.kio-extras
-        kdePackages.kio-fuse
-        kdePackages.dolphin-plugins
-        kdePackages.ktorrent
-        kdePackages.kdepim-addons
-        kdePackages.kompare
-        kdePackages.kaccounts-providers
-        kdePackages.kaccounts-integration
-        kdePackages.skanlite
-        kdePackages.phonon-vlc
-        kdePackages.ksshaskpass
-        kdePackages.ark
-        kdePackages.kservice
-        kdePackages.kdegraphics-thumbnailers
-        kdePackages.kimageformats
-        kdePackages.qtimageformats
-        kdePackages.ffmpegthumbs
-        kdePackages.filelight # disk usage visualiser
-        kdePackages.kcalc # calculator
-        kdePackages.gwenview # image viewer
-        haruna # KDE video player based on mpv
-        kdePackages.ksystemlog
-        libreoffice-qt
-        kdePackages.isoimagewriter
-        kdePackages.plasma-browser-integration
-      ]
-      ++ lib.optionals (machineType == "tablet") [
-        maliit-keyboard
-        maliit-framework
-      ];
+    # The touch keyboard (plasma-keyboard) is already part of the plasma6
+    # module's default package set; kwinrc below switches it on for the tablet.
+    environment.systemPackages = with pkgs; [
+      kdePackages.korganizer
+      kdePackages.kontact
+      kdePackages.kio-extras
+      kdePackages.kio-fuse
+      kdePackages.dolphin-plugins
+      kdePackages.ktorrent
+      kdePackages.kdepim-addons
+      kdePackages.kompare
+      kdePackages.kaccounts-providers
+      kdePackages.kaccounts-integration
+      kdePackages.skanlite
+      kdePackages.phonon-vlc
+      kdePackages.ksshaskpass
+      kdePackages.ark
+      kdePackages.kservice
+      kdePackages.kdegraphics-thumbnailers
+      kdePackages.kimageformats
+      kdePackages.qtimageformats
+      kdePackages.ffmpegthumbs
+      kdePackages.filelight # disk usage visualiser
+      kdePackages.kcalc # calculator
+      kdePackages.gwenview # image viewer
+      haruna # KDE video player based on mpv
+      kdePackages.ksystemlog
+      libreoffice-qt
+      kdePackages.isoimagewriter
+      kdePackages.plasma-browser-integration
+    ];
     xdg.portal = {
       extraPortals = [pkgs.kdePackages.xdg-desktop-portal-kde];
       config.common.default = "kde";
     };
     programs = {
       partition-manager.enable = true;
-      kde-pim.kontact = true;
+      # `enable` is what installs anything at all (Akonadi and the PIM
+      # runtime); `kontact` alone is ignored without it.
+      kde-pim = {
+        enable = true;
+        kontact = true;
+      };
       kdeconnect.enable = true;
     };
     qt = {
       enable = true;
       platformTheme = "kde";
-      style = "breeze";
+      # No `style`: qt.style is implemented as QT_STYLE_OVERRIDE, which forces
+      # one widget style on every Qt app, those shipping their own included.
+      # The KDE platform theme already applies Breeze (or whatever System
+      # Settings selects).
     };
     #    security.wrappers = {
     #      kwin_wayland = {
@@ -95,14 +100,69 @@ in {
       QT_QPA_PLATFORM = "wayland;xcb";
       # Let KWin draw server-side window decorations for Qt clients.
       QT_WAYLAND_DISABLE_WINDOWDECORATION = "1";
-      # Dropped: QT_STYLE_OVERRIDE (redundant with qt.style = "breeze" below,
-      # and it overrides apps that ship their own style), XDG_SESSION_TYPE /
+      # Dropped: QT_STYLE_OVERRIDE (it overrides apps that ship their own
+      # style; qt.style above is left unset for the same reason), XDG_SESSION_TYPE /
       # XDG_CURRENT_DESKTOP (set per-session by the display manager — hardcoding
       # them lies to portals/Electron outside Wayland), and NIXOS_OZONE_WL
       # (already set in modules/system/graphical.nix).
     };
     home-manager.users.${primaryUsername} = {
-      home.file.".local/share/user-places.xbel".source = ./dolphin-places.xbel;
+      # Dolphin's Places panel. The file stays a read-only store link on
+      # purpose (places added by hand would not survive a rebuild anyway), but
+      # it is filled in per host: the home directory comes from the user
+      # declaration, and a network place is listed only where that share is
+      # mounted (modules/services/network-mounts).
+      home.file.".local/share/user-places.xbel".text = let
+        mounts = config.services.networkMounts or {};
+        mounted = flag: (mounts.enable or false) && flag;
+        place = id: path: title: ''
+          <bookmark href="file://${path}">
+           <title>${title}</title>
+           <info>
+            <metadata owner="http://freedesktop.org">
+             <bookmark:icon name="folder-network"/>
+            </metadata>
+            <metadata owner="http://www.kde.org">
+             <ID>${id}</ID>
+            </metadata>
+           </info>
+          </bookmark>
+        '';
+      in
+        builtins.replaceStrings ["@HOME@" "@NETWORK_PLACES@"] [
+          config.users.users.${primaryUsername}.home
+          (lib.optionalString (mounted (mounts.smb.vm or false)) (place "1750682635/0" "/mnt/VM" "VM")
+            + lib.optionalString (mounted (mounts.smb.haosConfig or false)) (place "1750682635/1" "/mnt/haos" "Home Assistant")
+            + lib.optionalString (mounted (mounts.sftp.omv or false)) (place "1751920796/0" "/mnt/omv" "OMV Server"))
+        ] (builtins.readFile ./dolphin-places.xbel);
+
+      # mimeapps.list is read-only (graphical.nix), so defaults cannot be
+      # chosen from the desktop; declare the everyday ones. Without these the
+      # handler is whichever installed app happens to sort first.
+      xdg.mimeApps.defaultApplications =
+        {
+          "application/pdf" = "org.kde.okular.desktop";
+          "inode/directory" = "org.kde.dolphin.desktop";
+        }
+        // lib.genAttrs [
+          "image/png"
+          "image/jpeg"
+          "image/gif"
+          "image/webp"
+          "image/bmp"
+          "image/tiff"
+          "image/avif"
+          "image/heif"
+          "image/svg+xml"
+        ] (_: "org.kde.gwenview.desktop")
+        // lib.genAttrs [
+          "video/mp4"
+          "video/x-matroska"
+          "video/webm"
+          "video/quicktime"
+          "video/x-msvideo"
+          "video/mpeg"
+        ] (_: "org.kde.haruna.desktop");
 
       # Override plasma-manager autostart to wait for plasmashell DBus interface
       # This fixes the timing issue where scripts run before plasmashell is ready
@@ -235,6 +295,28 @@ in {
             autoSuspend = {
               action = "sleep";
               idleTimeout = 300;
+            };
+          };
+          # PowerDevil switches to a third profile below the low-battery
+          # level. Left undeclared it falls back to its defaults, i.e. a plain
+          # suspend on lid close with no hibernate behind it, exactly when
+          # there is least charge left to sit asleep on. Same actions as on
+          # battery, shorter timeouts.
+          lowBattery = {
+            powerButtonAction = "sleep";
+            whenLaptopLidClosed = "sleep";
+            whenSleepingEnter = "standbyThenHibernate";
+            dimDisplay = {
+              enable = true;
+              idleTimeout = 30;
+            };
+            turnOffDisplay = {
+              idleTimeout = 60;
+              idleTimeoutWhenLocked = 30;
+            };
+            autoSuspend = {
+              action = "sleep";
+              idleTimeout = 120;
             };
           };
         };
@@ -506,9 +588,13 @@ in {
                 "NightTemperature" = 4800;
               };
             }
-            // lib.optionalAttrs (machineType == "tablet") {
-              # Surface Go internal panel — enable auto-rotation via iio-sensor-proxy
-              "Output-DSI-1"."AutoRotate" = true;
+            # KWin runs exactly one input method, and the on-screen keyboard is
+            # one: on the tablet the slot goes to Plasma Keyboard, so text can
+            # be typed with the Type Cover off. Where inputMethod.enable is set
+            # (input-method.nix), fcitx5 claims the same key instead; the
+            # condition keeps the two from both defining it.
+            // lib.optionalAttrs (machineType == "tablet" && !config.inputMethod.enable) {
+              "Wayland"."InputMethod" = "${pkgs.kdePackages.plasma-keyboard}/share/applications/org.kde.plasma.keyboard.desktop";
             };
           "ktrashrc" = {
             "/home/${config.primaryUser.name}/.local/share/Trash" = {
@@ -557,19 +643,31 @@ in {
           "kcminputrc" =
             {
               "Keyboard"."NumLock" = 0;
+              # KWin on Wayland ignores services.libinput.* (that only writes
+              # Xorg config), and this file is reset at login, so pointer
+              # settings have to be declared here. Libinput/Defaults/<type>
+              # is KWin's own per-type fallback (applyDeviceConfig in
+              # src/backends/libinput/connection.cpp), so no per-device
+              # vendor/product/name group is needed.
+              "Libinput/Defaults/Touchpad" = {
+                TapToClick = true;
+                NaturalScroll = true;
+                DisableWhileTyping = true;
+              };
+            }
+            # Must stay paired with the Touchpad group above: without one, KWin
+            # applies the Pointer defaults to touchpads as well.
+            // lib.optionalAttrs (config.logitech.enable or false) {
+              # 1 = flat (LIBINPUT_CONFIG_ACCEL_PROFILE_FLAT), 2 = adaptive.
+              "Libinput/Defaults/Pointer"."PointerAccelerationProfile" = 1;
             }
             // lib.optionalAttrs (machineType == "tablet") {
               "Mouse"."cursorSize" = 36;
             };
-          "kded6rc" =
-            {
-              "Module-browserintegrationreminder"."autoload" = false;
-              "Module-device_automounter"."autoload" = false;
-            }
-            // lib.optionalAttrs (machineType == "tablet") {
-              # Enable orientation sensor kded module for screen auto-rotation
-              "Module-orientationsensor"."autoload" = true;
-            };
+          "kded6rc" = {
+            "Module-browserintegrationreminder"."autoload" = false;
+            "Module-device_automounter"."autoload" = false;
+          };
           # Dolphin searches through Baloo (dolphinrc Search.SearchTool below),
           # so indexing is pinned on here rather than left to the default.
           "baloofilerc"."Basic Settings"."Indexing-Enabled" = true;

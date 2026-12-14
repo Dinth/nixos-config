@@ -67,13 +67,9 @@ in {
     # modules/system/kde.nix, where the preview list is pinned.
     environment.systemPackages = [pkgs.f3d];
     environment.pathsToLink = ["/share/thumbnailers"];
-    networking.firewall = {
-      allowedUDPPorts = [
-        2021 # Bambu Printer Discovery
-        1900 # SSDP
-        5353 # mDNS / Avahi
-      ];
-    };
+    # No firewall ports: 2021 (Bambu discovery), 1900 (SSDP) and 5353 (mDNS)
+    # were opened for printer discovery, which never reaches this VLAN (see
+    # the printers option above); the printer is reached by its pinned IP.
     home-manager.users.${primaryUsername} = {
       home.packages = with pkgs; [
         orca-slicer # Slicer for 3d projects
@@ -100,8 +96,15 @@ in {
           fi
         fi
       '';
+      # Orca keeps each kind of user preset in its own directory and only
+      # reads filament presets from filament/ and print (process) presets
+      # from process/.
       xdg.configFile."OrcaSlicer/user/${cfg.userId}/filament" = {
-        source = ./filament-profiles;
+        source = ./profiles/filament;
+        recursive = true;
+      };
+      xdg.configFile."OrcaSlicer/user/${cfg.userId}/process" = {
+        source = ./profiles/process;
         recursive = true;
       };
       xdg.mimeApps = {

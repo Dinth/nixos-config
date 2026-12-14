@@ -16,8 +16,11 @@ in {
     };
   };
   config = mkIf cfg.enable {
+    # Receiver udev rules and ltunify (pairing from the command line). The
+    # Solaar GUI (wireless.enableGraphical) is left out on purpose: while it
+    # runs it pushes its own saved settings to the mouse, over the ones logid
+    # applies below.
     hardware.logitech.wireless.enable = true;
-    programs.solaar.enable = true;
 
     services.logiops = {
       enable = true;

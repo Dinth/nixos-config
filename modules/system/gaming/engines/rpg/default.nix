@@ -251,6 +251,9 @@ in {
         Type = "oneshot";
         ExecStart = lib.getExe rpgGameData;
         TimeoutStartSec = "1h";
+        # Login-time background work: stay behind whatever the user starts.
+        Nice = 19;
+        IOSchedulingClass = "idle";
       };
       Install.WantedBy = ["default.target"];
     };

@@ -1,5 +1,21 @@
 {lib, ...}: {
   options.homeNetwork = {
+    hosts = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      readOnly = true;
+      description = ''
+        Addresses of the home servers, so moving one is a one-line change.
+      '';
+      default = {
+        omv = "10.10.1.13"; # r720-omv: NAS, most Docker stacks, Loki, Prometheus
+        r230 = "10.10.1.12"; # r230-nixos
+        haos = "10.10.1.11"; # Home Assistant OS
+        proxmox = "10.10.1.16"; # r230-proxmox
+        wazuh = "10.10.1.18";
+        qnap = "10.10.1.19"; # QNAP NAS behind the LinuxMint VM disk
+      };
+    };
+
     workstationSubnets = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       readOnly = true;

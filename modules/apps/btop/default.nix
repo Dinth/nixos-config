@@ -27,7 +27,9 @@ in {
           then pkgs.btop-rocm
           else pkgs.btop;
         settings = {
-          truecolor = "True";
+          # A real boolean: Home Manager writes it unquoted, which is what
+          # btop's config parser accepts ("True" in quotes is rejected).
+          truecolor = true;
         };
       };
     };
