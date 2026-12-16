@@ -111,6 +111,7 @@ in {
   stableDiffusion.extraFlags = ["--offload-to-cpu"];
   lnxlink.enable = true;
   lnxlink.mqtt.secretsFile = config.age.secrets.lnxlink-mqtt.path;
+  discord.enable = true;
   services.networkMounts.smb.vm = true;
   # Prometheus exporters — node + systemd shared with r230; smartctl
   # additionally enabled here for real NVMe SMART data. The default
@@ -149,7 +150,6 @@ in {
       homeDirectory = "/home/${config.primaryUser.name}";
       packages = with pkgs; [
         mqtt-explorer
-        discord
         signal-desktop
         caido-desktop
         milkytracker

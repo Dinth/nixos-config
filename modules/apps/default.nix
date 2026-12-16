@@ -33,6 +33,7 @@
     ++ lib.optionals (!isDarwin) [
       ./anki
       ./clamav
+      ./discord
       ./google-chrome
       ./kate
       ./konsole
