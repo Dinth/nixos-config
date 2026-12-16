@@ -57,7 +57,23 @@
     ];
     extraModulePackages = [
       config.boot.kernelPackages.r8125
-      config.boot.kernelPackages.it87
+      # Out-of-tree it87 (IT8688E + IT8792E support). nixpkgs installs it over
+      # the in-tree path kernel/drivers/hwmon/it87.ko.xz, which collides in the
+      # modules buildEnv now that out-of-tree modules are xz-compressed too.
+      # updates/ avoids the clash and is searched first by kmod, so this
+      # driver still wins over the in-tree one.
+      (config.boot.kernelPackages.it87.overrideAttrs (old: {
+        makeFlags =
+          map (
+            f:
+              if lib.hasPrefix "MODDESTDIR=" f
+              then "MODDESTDIR=$(out)/lib/modules/${config.boot.kernelPackages.kernel.modDirVersion}/updates"
+              else if lib.hasPrefix "INSTALL_MOD_DIR=" f
+              then "INSTALL_MOD_DIR=updates"
+              else f
+          )
+          old.makeFlags;
+      }))
     ];
     blacklistedKernelModules = [
       "gigabyte-wmi"
