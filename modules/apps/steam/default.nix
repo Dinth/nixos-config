@@ -30,6 +30,10 @@ in {
       extest.enable = true;
     };
     programs.gamemode.enable = true;
+    # Mesa's on-disk shader cache (~/.cache/mesa_shader_cache) is shared by
+    # every Vulkan/GL game and defaults to 1 GB. Once full, it evicts compiled
+    # shaders that games then rebuild mid-play (stutter in PoE2 at 1.1 GB).
+    environment.sessionVariables.MESA_SHADER_CACHE_MAX_SIZE = "20G";
     environment.systemPackages = with pkgs; [
       mangohud
       goverlay
