@@ -219,6 +219,20 @@ in {
           ];
         }
 
+        # ── Keep clamd's socket across a clamd restart ───────────────
+        # nixpkgs puts the systemd socket (clamav-daemon.socket) at
+        # /run/clamav/clamd.ctl, inside clamav-daemon.service's own
+        # RuntimeDirectory. systemd deletes a RuntimeDirectory when its
+        # service stops, so any restart of clamd on its own (a rebuild that
+        # changes clamd.conf or the clamav package) unlinks the socket file
+        # while the socket unit keeps listening on the orphaned inode.
+        # Nothing can connect to clamd by path after that, clamonacc's start
+        # times out and every following switch fails with status 4.
+        # The socket unit outlives the service, so the directory must too.
+        (mkIf cfg.resident.enable {
+          systemd.services.clamav-daemon.serviceConfig.RuntimeDirectoryPreserve = "yes";
+        })
+
         # ── Desktop notification for a detection ─────────────────────
         # Without this a hit only shows in the journal and as a file moved
         # to quarantine. The path unit fires when a line is appended to
