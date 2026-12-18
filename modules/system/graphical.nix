@@ -139,8 +139,8 @@ in {
           # The browser lives here (Chrome is installed with graphical.enable);
           # viewers for PDF, images, video, audio and folders are in kde.nix.
           # mailto goes to the browser as well: mail is Gmail on the web, and
-          # KMail (installed with KDE PIM on the desktop) would otherwise
-          # take the links. Chrome hands them on to Gmail through the
+          # KMail (installed with KDE PIM) would otherwise take the links.
+          # Chrome hands them on to Gmail through the
           # RegisteredProtocolHandlers policy in modules/apps/google-chrome.
           mimeApps.defaultApplications = lib.genAttrs [
             "x-scheme-handler/http"
