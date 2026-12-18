@@ -42,11 +42,14 @@
     Appearance = {
       LineSpacing = 0;
       BoldIntense = true;
-      CursorShape = 0;
-      UseFontBracketing = true;
-      UseFontLineCharacters = true;
+      # Draw box and line characters from the font instead of Konsole's own
+      # strokes. "Chararacters" is how Konsole itself spells the key; the
+      # correct spelling is not read.
+      UseFontLineChararacters = true;
       AntiAliasFonts = true;
-      BidiTableDirOverride = true;
+    };
+    "Cursor Options" = {
+      CursorShape = 0;
     };
     General = {
       DimWhenInactive = false;
@@ -63,10 +66,9 @@
       RemoteTabTitleFormat = "%h : %u";
       StartInCurrentSessionDir = true;
       ShowTerminalSizeHint = true;
-    };
-    Monitor = {
-      ActivityMode = 1;
-      SilenceMode = 1;
+      # How long a tab must be quiet before "Monitor for Silence" reports
+      # it. Monitoring itself is switched on per tab from the View menu;
+      # a profile cannot turn it on.
       SilenceSeconds = 20;
     };
     "Interaction Options" = {
@@ -91,17 +93,13 @@
       ReflowLines = true;
       HighlightScrolledLines = true;
     };
-    TabBar = {
-      TabBarPosition = 0;
-      CloseTabOnMiddleMouseButton = true;
-      TabBarVisibility = 2;
-    };
     "Terminal Features" = {
       BellMode = 1;
       BlinkingCursorEnabled = true;
       FlowControlEnabled = false;
       UrlHintsModifiers = 67108864;
       BidiRenderingEnabled = true;
+      BidiTableDirOverride = true;
       LineNumbers = 0;
     };
   };
@@ -125,15 +123,18 @@ in {
         enable = true;
         defaultProfile = "Default";
         extraConfig = {
-          "Konsole" = {
-            RemoveExtension = false;
-            RunPrefix = "";
-            SetEditor = false;
-            KonsoleEscKeyBehaviour = true;
-            KonsoleEscKeyExceptions = "vi,vim,nvim,git";
-          };
           KonsoleWindow = {
             RememberWindowSize = false;
+          };
+          # The tab bar is set once for Konsole as a whole (konsolerc), not
+          # per profile; Konsole does not read these keys from a profile.
+          # TabBarVisibility is left to Konsole's default (shown when there
+          # is more than one tab).
+          TabBar = {
+            TabBarPosition = "Top";
+            CloseTabOnMiddleMouseButton = true;
+            NewTabBehavior = "PutNewTabAtTheEnd";
+            ExpandTabWidth = false;
           };
         };
         profiles.Default = {
@@ -153,10 +154,6 @@ in {
               RemoteTabTitleFormat = "[SSH] %h : %u";
               StartInCurrentSessionDir = false;
             };
-            TabBar = {
-              NewTabBehavior = 0;
-              ExpandTabWidth = false;
-            };
           };
         };
         profiles.OpenCode = {
@@ -173,11 +170,6 @@ in {
               RemoteTabTitleFormat = "[OpenCode] %h";
               ShowTerminalSizeHint = false;
             };
-            # SilenceMode is off here, so the inherited SilenceSeconds is inert.
-            Monitor = {
-              ActivityMode = 0;
-              SilenceMode = 0;
-            };
             "Interaction Options" = {
               AllowEscapedLinks = true;
               CopyTextAsHTML = true;
@@ -186,8 +178,9 @@ in {
             Scrolling = {
               HistorySize = 100000;
             };
+            # 3 = no bell (0 would be the system beep).
             "Terminal Features" = {
-              BellMode = 0;
+              BellMode = 3;
             };
           };
         };
