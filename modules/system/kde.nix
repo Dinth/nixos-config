@@ -58,8 +58,9 @@ in {
     };
   };
   config = mkIf cfg.enable {
-    # The display manager is set up in modules/apps/sddm. accounts-daemon and
-    # the Qt 5 integration are the plasma6 module's own defaults.
+    # The display manager is set up in modules/apps/plasma-login-manager.
+    # accounts-daemon and the Qt 5 integration are the plasma6 module's own
+    # defaults.
     services.desktopManager.plasma6.enable = mkDefault true;
     # Parts of the plasma6 module's default set that nothing here uses: Elisa
     # (Haruna, VLC and mpv play media) and the help centre.

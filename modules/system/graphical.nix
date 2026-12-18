@@ -42,11 +42,11 @@ in {
     # its own equivalents for all of it.
     #
     # No services.xserver.enable: the greeter and the session are both
-    # Wayland (modules/apps/sddm; Plasma has had no X11 session since 6.8),
-    # and X clients run under XWayland, which the plasma6 module enables on
-    # its own. The option only added the standalone X server, xterm and the
-    # X11 client tools. The keyboard layout in services.xserver.xkb
-    # (locale.nix) does not depend on it.
+    # Wayland (modules/apps/plasma-login-manager; Plasma has had no X11
+    # session since 6.8), and X clients run under XWayland, which the plasma6
+    # module enables on its own. The option only added the standalone X
+    # server, xterm and the X11 client tools. The keyboard layout in
+    # services.xserver.xkb (locale.nix) does not depend on it.
     (lib.optionalAttrs (!isDarwin) {
       environment.sessionVariables.NIXOS_OZONE_WL = "1";
       environment.systemPackages = with pkgs; [

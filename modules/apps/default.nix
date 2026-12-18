@@ -40,7 +40,7 @@
       ./lnxlink
       ./nextcloud-client
       ./OrcaSlicer
-      ./sddm
+      ./plasma-login-manager
       ./steam
     ];
 }
