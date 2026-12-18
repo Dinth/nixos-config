@@ -22,6 +22,7 @@
       ./opencode
       ./ssh
       ./starship
+      ./tealdeer
       ./tmux
       ./weechat
       ./zoxide
