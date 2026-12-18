@@ -69,20 +69,46 @@
     php = {
       command = ["${pkgs.intelephense}/bin/intelephense" "--stdio"];
       url = "https://intelephense.com/";
-      highlightingModeRegex = "^PHP$";
+      # Kate's PHP mode is called "PHP (HTML)"; there is none named "PHP".
+      highlightingModeRegex = "^PHP \\(HTML\\)$";
     };
   };
   # Grammar checking for prose against the omv LanguageTool server
   # (modules/apps/languagetool).
+  #
+  # Kate tells a server what language a document is in by sending the name of
+  # the entry that matched it, and LTeX only checks languages it knows
+  # (markdown, latex, restructuredtext, ...). So the server is defined once as
+  # `ltex`, which matches no file itself, and each prose mode gets an entry
+  # named after LTeX's language id that points at it with `use`. One entry
+  # called `ltex` matching all three made Kate announce every document as
+  # "ltex", which LTeX skips.
+  #
+  # `markdown` and `latex` are also the names of Kate's bundled entries for
+  # marksman and texlab (neither installed here); these take their place.
+  # `restructuredtext` sorts ahead of the bundled `rst`, and Kate takes the
+  # first entry whose mode matches.
   ltexLSPServer = lib.optionalAttrs (config.languagetool.enable or false) {
     ltex = {
       command = ["${pkgs.ltex-ls-plus}/bin/ltex-ls-plus"];
       url = "https://github.com/ltex-plus/ltex-ls-plus";
-      highlightingModeRegex = "^(Markdown|LaTeX|reStructuredText)$";
+      highlightingModeRegex = "^ltex$";
       settings.ltex = {
         language = "en-GB";
         languageToolHttpServerUri = "${config.languagetool.url}/";
       };
+    };
+    markdown = {
+      use = "ltex";
+      highlightingModeRegex = "^Markdown$";
+    };
+    latex = {
+      use = "ltex";
+      highlightingModeRegex = "^LaTeX$";
+    };
+    restructuredtext = {
+      use = "ltex";
+      highlightingModeRegex = "^reStructuredText$";
     };
   };
   # Every server Kate is given. Both the server list and the list of command
@@ -127,6 +153,10 @@ in {
             width = 2;
           };
           tabWidth = 2;
+          # Also switches automatic theme selection off, which would
+          # otherwise pick a theme to match the window palette (Breeze Dark
+          # here) and ignore the named one.
+          theme.name = colorTheme;
         };
         lsp = {
           customServers = allLSPServers;
@@ -169,7 +199,9 @@ in {
         };
       };
 
-      # Use plasma-manager for Kate configuration
+      # The rest of katerc. Font, tab width, indentation, bracket handling,
+      # input mode and the colour theme are written by programs.kate above
+      # and are not repeated here.
       programs.plasma.configFile."katerc" = {
         "ColoredBrackets" = {
           "color1" = "#1275ef";
@@ -218,7 +250,6 @@ in {
           "Tab Double Click New Document" = true;
           "Tab Middle Click Close Document" = true;
           "Tabbar Tab Limit" = 0;
-          "ShowMetaInformation" = true;
         };
         "Kate Plugins" = {
           "kateprojectplugin" = true;
@@ -231,7 +262,6 @@ in {
         };
         "KTextEditor Document" = {
           "Allow End of Line Detection" = true;
-          "Auto Detect Indent" = true;
           "Auto Reload If State Is In Version Control" = true;
           "Auto Save" = false;
           "Auto Save Interval" = 0;
@@ -248,52 +278,36 @@ in {
           "Indent On Tab" = true;
           "Indent On Text Paste" = true;
           "Indentation Mode" = "normal";
-          "Indentation Width" = 2;
-          "Keep Extra Spaces" = false;
           "Line Length Limit" = 10000;
           "Newline at End of File" = true;
           "On-The-Fly Spellcheck" = false;
           "Overwrite Mode" = false;
           "PageUp/PageDown Moves Cursor" = false;
           "Remove Spaces" = 1;
-          "ReplaceTabsDyn" = true;
           "Show Spaces" = 2;
           "Show Tabs" = true;
           "Smart Home" = true;
           "Swap Directory" = "";
           "Swap File Mode" = 1;
           "Swap Sync Interval" = 15;
-          "Tab Handling" = 2;
-          "Tab Width" = 2;
           "Trailing Marker Size" = 1;
           "Use Editor Config" = true;
           "Word Wrap" = false;
           "Word Wrap Column" = 80;
         };
         "KTextEditor Renderer" = {
-          "Animate Bracket Matching" = false;
-          # Automatic selection picks a theme to match the window palette
-          # (Breeze Dark here) and ignores "Color Theme", so it has to be off
-          # for the named theme to apply.
-          "Auto Color Theme Selection" = false;
-          "Color Theme" = colorTheme;
           "Line Height Multiplier" = 1;
-          "Show Indentation Lines" = true;
           "Show Whole Bracket Expression" = false;
-          "Text Font" = "FiraCode Nerd Font Med,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1";
           "Text Font Features" = "";
           "Word Wrap Marker" = false;
         };
         "KTextEditor View" = {
           "Allow Mark Menu" = true;
-          "Auto Brackets" = false;
           "Auto Center Lines" = 0;
           "Auto Completion" = true;
           "Auto Completion Preselect First Entry" = true;
           "Backspace Remove Composed Characters" = false;
           "Bookmark Menu Sorting" = 0;
-          "Bracket Match Preview" = false;
-          "Chars To Enclose Selection" = "<>(){}[]'\"`";
           "Cycle Through Bookmarks" = true;
           "Default Mark Type" = 1;
           "Dynamic Word Wrap" = true;
@@ -308,7 +322,6 @@ in {
           "Folding Bar" = true;
           "Folding Preview" = true;
           "Icon Bar" = false;
-          "Input Mode" = 0;
           "Keyword Completion" = true;
           "Line Modification" = true;
           "Line Numbers" = true;
@@ -324,7 +337,7 @@ in {
           "Scroll Bar Preview" = true;
           "Scroll Past End" = false;
           "Search/Replace Flags" = 140;
-          "Shoe Line Ending Type in Statusbar" = false;
+          "Show Line Ending Type in Statusbar" = false;
           "Show Documentation With Completion" = true;
           "Show File Encoding" = true;
           "Show Folding Icons On Hover Only" = true;
@@ -346,6 +359,15 @@ in {
           "Word Completion Minimal Word Length" = 3;
           "Word Completion Remove Tail" = true;
         };
+        # The built-in terminal panel (katekonsoleplugin). Its group is called
+        # "Konsole" but lives in katerc; Konsole itself does not read it.
+        "Konsole" = {
+          "RemoveExtension" = false;
+          "RunPrefix" = "";
+          "SetEditor" = false;
+          "KonsoleEscKeyBehaviour" = true;
+          "KonsoleEscKeyExceptions" = "vi,vim,nvim,git";
+        };
         "filetree" = {
           "editShade" = "31,81,106";
           "listMode" = false;
@@ -358,9 +380,10 @@ in {
           "viewShade" = "81,49,95";
         };
         "lspclient" = {
+          # Entries that only point at another one (`use`) have no command.
           "AllowedServerCommandLines" = lib.strings.concatStringsSep "," (
             map (s: lib.strings.concatStringsSep " " s.command)
-            (lib.attrValues allLSPServers)
+            (lib.filter (s: s ? command) (lib.attrValues allLSPServers))
           );
           "AutoHover" = true;
           "AutoImport" = true;
