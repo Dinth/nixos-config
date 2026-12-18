@@ -69,40 +69,35 @@ in {
     ];
     # The touch keyboard (plasma-keyboard) is already part of the plasma6
     # module's default package set; kwinrc below switches it on for the tablet.
-    environment.systemPackages = with pkgs;
-      [
-        kdePackages.kio-extras
-        kdePackages.kio-fuse
-        kdePackages.dolphin-plugins
-        kdePackages.ktorrent
-        kdePackages.kompare
-        kdePackages.kaccounts-providers
-        kdePackages.kaccounts-integration
-        kdePackages.skanlite
-        kdePackages.phonon-vlc
-        kdePackages.ksshaskpass
-        kdePackages.ark
-        kdePackages.kservice
-        kdePackages.kdegraphics-thumbnailers
-        kdePackages.kimageformats
-        kdePackages.qtimageformats
-        kdePackages.ffmpegthumbs
-        kdePackages.filelight # disk usage visualiser
-        kdePackages.kcalc # calculator
-        kdePackages.gwenview # image viewer
-        haruna # KDE video player based on mpv
-        kdePackages.ksystemlog
-        libreoffice-qt
-        kdePackages.isoimagewriter
-        kdePackages.plasma-browser-integration
-      ]
-      # KDE PIM stays off the tablet: these and programs.kde-pim below are what
-      # bring in Akonadi, which runs its own MariaDB server and costs RAM the
-      # tablet does not have to spare.
-      ++ lib.optionals (machineType != "tablet") [
-        kdePackages.korganizer
-        kdePackages.kdepim-addons
-      ];
+    environment.systemPackages = with pkgs; [
+      kdePackages.korganizer
+      kdePackages.kontact
+      kdePackages.kio-extras
+      kdePackages.kio-fuse
+      kdePackages.dolphin-plugins
+      kdePackages.ktorrent
+      kdePackages.kdepim-addons
+      kdePackages.kompare
+      kdePackages.kaccounts-providers
+      kdePackages.kaccounts-integration
+      kdePackages.skanlite
+      kdePackages.phonon-vlc
+      kdePackages.ksshaskpass
+      kdePackages.ark
+      kdePackages.kservice
+      kdePackages.kdegraphics-thumbnailers
+      kdePackages.kimageformats
+      kdePackages.qtimageformats
+      kdePackages.ffmpegthumbs
+      kdePackages.filelight # disk usage visualiser
+      kdePackages.kcalc # calculator
+      kdePackages.gwenview # image viewer
+      haruna # KDE video player based on mpv
+      kdePackages.ksystemlog
+      libreoffice-qt
+      kdePackages.isoimagewriter
+      kdePackages.plasma-browser-integration
+    ];
     # No xdg.portal settings: the plasma6 module installs the KDE, GTK and
     # KWallet portals and points xdg-desktop-portal at plasma-workspace's
     # kde-portals.conf. A portals.conf written from here (xdg.portal.config)
@@ -111,10 +106,11 @@ in {
     programs = {
       partition-manager.enable = true;
       # `enable` is what installs anything at all (Akonadi and the PIM
-      # runtime), and since 26.11 KMail, Kontact and Merkuro each default to
-      # it. Off on the tablet (see systemPackages above); the plasma6 module
-      # would otherwise switch it on there by default.
-      kde-pim.enable = machineType != "tablet";
+      # runtime); `kontact` alone is ignored without it.
+      kde-pim = {
+        enable = true;
+        kontact = true;
+      };
       kdeconnect.enable = true;
     };
     qt = {
