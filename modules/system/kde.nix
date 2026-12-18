@@ -8,6 +8,14 @@
   inherit (lib) mkIf mkOption mkDefault;
   cfg = config.kde;
   primaryUsername = config.primaryUser.name;
+  # One pointer size per host, handed to Plasma (workspace.cursor.size) and to
+  # Home Manager (home.pointerCursor.size, i.e. XCURSOR_SIZE for GTK and
+  # XWayland clients) alike, so the two cannot drift apart. 24 is Plasma's own
+  # default; the tablet's small, dense screen gets a bigger one.
+  cursorSize =
+    if machineType == "tablet"
+    then 36
+    else 24;
 in {
   options = {
     kde = {
@@ -19,19 +27,15 @@ in {
     };
   };
   config = mkIf cfg.enable {
-    services = {
-      displayManager.sddm = {
-        wayland.enable = mkDefault true;
-        settings = lib.optionalAttrs (machineType == "tablet") {
-          General.GreeterEnvironment = "QT_SCREEN_SCALE_FACTORS=1.5";
-        };
-      };
-      desktopManager.plasma6 = {
-        enable = mkDefault true;
-        enableQt5Integration = true;
-      };
-      accounts-daemon.enable = true;
-    };
+    # SDDM is set up in modules/apps/sddm. accounts-daemon and the Qt 5
+    # integration are the plasma6 module's own defaults.
+    services.desktopManager.plasma6.enable = mkDefault true;
+    # Parts of the plasma6 module's default set that nothing here uses: Elisa
+    # (Haruna, VLC and mpv play media) and the help centre.
+    environment.plasma6.excludePackages = [
+      pkgs.kdePackages.elisa
+      pkgs.kdePackages.khelpcenter
+    ];
     # The touch keyboard (plasma-keyboard) is already part of the plasma6
     # module's default package set; kwinrc below switches it on for the tablet.
     environment.systemPackages = with pkgs; [
@@ -63,10 +67,11 @@ in {
       kdePackages.isoimagewriter
       kdePackages.plasma-browser-integration
     ];
-    xdg.portal = {
-      extraPortals = [pkgs.kdePackages.xdg-desktop-portal-kde];
-      config.common.default = "kde";
-    };
+    # No xdg.portal settings: the plasma6 module installs the KDE, GTK and
+    # KWallet portals and points xdg-desktop-portal at plasma-workspace's
+    # kde-portals.conf. A portals.conf written from here (xdg.portal.config)
+    # is found first and replaces that file whole, losing its per-interface
+    # lines (Secret=kwallet, Notification=plasmanotify, Settings=kde;gtk).
     programs = {
       partition-manager.enable = true;
       # `enable` is what installs anything at all (Akonadi and the PIM
@@ -94,7 +99,7 @@ in {
     #    };
     # Session variables for KDE
     environment.sessionVariables = {
-      QT_QPA_PLATFORMTHEME = "kde";
+      # QT_QPA_PLATFORMTHEME comes from qt.platformTheme above.
       # Prefer Wayland but fall back to X (xcb) so Qt apps still launch in an
       # X11 session; bare "wayland" hard-fails them outside a Wayland session.
       QT_QPA_PLATFORM = "wayland;xcb";
@@ -212,16 +217,16 @@ in {
       # nothing installed a cursor theme by that name — only NixOS's
       # fallback-cursor-theme was in the closure, so Plasma silently fell back
       # to Breeze. This module installs the package and produces exactly that
-      # name (catppuccin-<flavor>-<accent>-cursors). Size is pinned to match
-      # kscreenlockerrc/kcminputrc's cursorSize = 36 below, so GTK apps don't
-      # end up on the 24px default.
+      # name (catppuccin-<flavor>-<accent>-cursors). The size is the one
+      # Plasma is given below (workspace.cursor.size), so GTK and XWayland
+      # apps draw the pointer as large as KWin does.
       catppuccin.cursors = {
         enable = true;
         accent = "dark";
       };
       home.pointerCursor = {
         enable = true;
-        size = 36;
+        size = cursorSize;
       };
 
       programs.plasma = {
@@ -247,7 +252,10 @@ in {
           theme = "breeze-dark";
           colorScheme = "BreezeDark";
           wallpaperPictureOfTheDay.provider = "simonstalenhag";
-          cursor.theme = "catppuccin-mocha-dark-cursors";
+          cursor = {
+            theme = "catppuccin-mocha-dark-cursors";
+            size = cursorSize;
+          };
         };
         # The pager in the panel below has nothing to show with one desktop,
         # and desktops added by hand do not survive overrideConfig, which
@@ -256,70 +264,87 @@ in {
           number = 4;
           rows = 1;
         };
-        # Tablet only. Inside a Plasma session PowerDevil takes the lid switch
-        # and the power key over from logind, and its own default is a plain
+        # Tablet: inside a Plasma session PowerDevil takes the lid switch and
+        # the power key over from logind, and its own default is a plain
         # suspend, so the suspend-then-hibernate logind is set up for (see
         # hosts/michal-surface-go/hardware-configuration.nix: hibernate after
         # 30 minutes asleep) has to be asked for here as well. Timeouts are in
         # seconds; the five minutes on battery match logind's IdleActionSec.
-        powerdevil = lib.optionalAttrs (machineType == "tablet") {
-          AC = {
-            powerButtonAction = "sleep";
-            whenLaptopLidClosed = "sleep";
-            whenSleepingEnter = "standbyThenHibernate";
-            dimDisplay = {
-              enable = true;
-              idleTimeout = 300;
+        powerdevil =
+          lib.optionalAttrs (machineType == "tablet") {
+            AC = {
+              powerButtonAction = "sleep";
+              whenLaptopLidClosed = "sleep";
+              whenSleepingEnter = "standbyThenHibernate";
+              dimDisplay = {
+                enable = true;
+                idleTimeout = 300;
+              };
+              turnOffDisplay = {
+                idleTimeout = 600;
+                idleTimeoutWhenLocked = 60;
+              };
+              autoSuspend = {
+                action = "sleep";
+                idleTimeout = 1800;
+              };
             };
-            turnOffDisplay = {
-              idleTimeout = 600;
-              idleTimeoutWhenLocked = 60;
+            battery = {
+              powerButtonAction = "sleep";
+              whenLaptopLidClosed = "sleep";
+              whenSleepingEnter = "standbyThenHibernate";
+              dimDisplay = {
+                enable = true;
+                idleTimeout = 60;
+              };
+              turnOffDisplay = {
+                idleTimeout = 120;
+                idleTimeoutWhenLocked = 30;
+              };
+              autoSuspend = {
+                action = "sleep";
+                idleTimeout = 300;
+              };
             };
-            autoSuspend = {
-              action = "sleep";
-              idleTimeout = 1800;
+            # PowerDevil switches to a third profile below the low-battery
+            # level. Left undeclared it falls back to its defaults, i.e. a plain
+            # suspend on lid close with no hibernate behind it, exactly when
+            # there is least charge left to sit asleep on. Same actions as on
+            # battery, shorter timeouts.
+            lowBattery = {
+              powerButtonAction = "sleep";
+              whenLaptopLidClosed = "sleep";
+              whenSleepingEnter = "standbyThenHibernate";
+              dimDisplay = {
+                enable = true;
+                idleTimeout = 30;
+              };
+              turnOffDisplay = {
+                idleTimeout = 60;
+                idleTimeoutWhenLocked = 30;
+              };
+              autoSuspend = {
+                action = "sleep";
+                idleTimeout = 120;
+              };
+            };
+          }
+          # Desktop: PowerDevil's own 6.8 defaults, written down (screen off
+          # after 10 minutes idle, sleep after 15). powerdevilrc is reset at
+          # every login, so undeclared the idle policy is whatever the
+          # installed Plasma ships. Wake-on-LAN (hosts/dinth-nixos-desktop)
+          # brings the machine back for KRDP and the local model server. To
+          # keep it awake instead, set autoSuspend.action = "nothing" and drop
+          # its idleTimeout.
+          // lib.optionalAttrs (machineType == "desktop") {
+            AC = {
+              turnOffDisplay.idleTimeout = 600;
+              autoSuspend = {
+                action = "sleep";
+                idleTimeout = 900;
+              };
             };
           };
-          battery = {
-            powerButtonAction = "sleep";
-            whenLaptopLidClosed = "sleep";
-            whenSleepingEnter = "standbyThenHibernate";
-            dimDisplay = {
-              enable = true;
-              idleTimeout = 60;
-            };
-            turnOffDisplay = {
-              idleTimeout = 120;
-              idleTimeoutWhenLocked = 30;
-            };
-            autoSuspend = {
-              action = "sleep";
-              idleTimeout = 300;
-            };
-          };
-          # PowerDevil switches to a third profile below the low-battery
-          # level. Left undeclared it falls back to its defaults, i.e. a plain
-          # suspend on lid close with no hibernate behind it, exactly when
-          # there is least charge left to sit asleep on. Same actions as on
-          # battery, shorter timeouts.
-          lowBattery = {
-            powerButtonAction = "sleep";
-            whenLaptopLidClosed = "sleep";
-            whenSleepingEnter = "standbyThenHibernate";
-            dimDisplay = {
-              enable = true;
-              idleTimeout = 30;
-            };
-            turnOffDisplay = {
-              idleTimeout = 60;
-              idleTimeoutWhenLocked = 30;
-            };
-            autoSuspend = {
-              action = "sleep";
-              idleTimeout = 120;
-            };
-          };
-        };
         spectacle.shortcuts = {
           captureRectangularRegion = "Meta+$";
           captureActiveWindow = "Meta+%";
@@ -618,7 +643,6 @@ in {
           "kdeglobals" = {
             "PreviewSettings"."EnableRemoteFolderThumbnail" = false;
             "PreviewSettings"."MaximumRemoteSize" = 2097152;
-            "KDE"."SingleClick" = false;
             "KFileDialog Settings" = {
               "Allow Expansion" = false;
               "Automatically select filename extension" = true;
@@ -642,13 +666,12 @@ in {
           };
           "kcminputrc" =
             {
-              "Keyboard"."NumLock" = 0;
-              # KWin on Wayland ignores services.libinput.* (that only writes
-              # Xorg config), and this file is reset at login, so pointer
-              # settings have to be declared here. Libinput/Defaults/<type>
-              # is KWin's own per-type fallback (applyDeviceConfig in
-              # src/backends/libinput/connection.cpp), so no per-device
-              # vendor/product/name group is needed.
+              # KWin takes pointer settings from this file alone
+              # (services.libinput.* only ever wrote Xorg config), and the
+              # file is reset at login, so they are declared here.
+              # Libinput/Defaults/<type> is KWin's own per-type fallback
+              # (applyDeviceConfig in src/backends/libinput/connection.cpp),
+              # so no per-device vendor/product/name group is needed.
               "Libinput/Defaults/Touchpad" = {
                 TapToClick = true;
                 NaturalScroll = true;
@@ -660,9 +683,6 @@ in {
             // lib.optionalAttrs (config.logitech.enable or false) {
               # 1 = flat (LIBINPUT_CONFIG_ACCEL_PROFILE_FLAT), 2 = adaptive.
               "Libinput/Defaults/Pointer"."PointerAccelerationProfile" = 1;
-            }
-            // lib.optionalAttrs (machineType == "tablet") {
-              "Mouse"."cursorSize" = 36;
             };
           "kded6rc" = {
             "Module-browserintegrationreminder"."autoload" = false;
@@ -672,6 +692,11 @@ in {
           # so indexing is pinned on here rather than left to the default.
           "baloofilerc"."Basic Settings"."Indexing-Enabled" = true;
           "baloofilerc"."General" = {
+            # Tablet: file names only. That is all Dolphin's search needs, and
+            # extracting text from every document costs RAM and battery the
+            # tablet is short of. The desktop keeps content indexing (false is
+            # Baloo's default).
+            "only basic indexing" = machineType == "tablet";
             # Game installs and their Wine prefixes (XDG_GAME_DIR): large trees
             # nobody searches by name. An absolute path, so the key needs no
             # [$e] shell-expansion marker.

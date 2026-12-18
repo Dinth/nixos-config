@@ -5,7 +5,7 @@
   isDarwin,
   ...
 }: let
-  inherit (lib) mkIf mkOption mkDefault;
+  inherit (lib) mkIf mkOption mkDefault mkBefore;
   cfg = config.graphical;
   primaryUsername = config.primaryUser.name;
   primaryEmail = config.primaryUser.email;
@@ -38,11 +38,16 @@ in {
       fonts.packages = fontPackages;
     }
 
-    # Linux desktop stack: X11/Wayland, fontconfig, portals, polkit, XCompose.
-    # macOS has its own equivalents for all of it.
+    # Linux desktop stack: fontconfig, portals, polkit, XCompose. macOS has
+    # its own equivalents for all of it.
+    #
+    # No services.xserver.enable: the greeter and the session are both
+    # Wayland (modules/apps/sddm; Plasma has had no X11 session since 6.8),
+    # and X clients run under XWayland, which the plasma6 module enables on
+    # its own. The option only added the standalone X server, xterm and the
+    # X11 client tools. The keyboard layout in services.xserver.xkb
+    # (locale.nix) does not depend on it.
     (lib.optionalAttrs (!isDarwin) {
-      services.xserver.enable = true;
-
       environment.sessionVariables.NIXOS_OZONE_WL = "1";
       environment.systemPackages = with pkgs; [
         vlc
@@ -75,9 +80,15 @@ in {
         allowBitmaps = mkDefault false;
         # Avoid pixelated embedded bitmaps in fonts like Calibri/Cambria at small sizes.
         useEmbeddedBitmaps = mkDefault false;
-        # Pin generic-family resolution: otherwise `monospace` leaked to Hack (a
-        # transitive dep) instead of the Fira Code we install, and emoji/CJK had no
+        # Pin generic-family resolution: otherwise `monospace` resolves to
+        # Hack instead of the Fira Code we install, and emoji/CJK have no
         # fallback in the chain.
+        #
+        # mkBefore, not mkDefault: the plasma6 module defines monospace,
+        # sansSerif and serif itself (Hack and plain Noto) at normal priority,
+        # which discards a mkDefault outright. mkBefore merges with its lists
+        # and sorts these names ahead of them. It defines no emoji list, so
+        # that one can stay a default.
         #
         # The CJK fallback is the JP cut: Han characters are unified in
         # Unicode, so the font decides whether 直, 骨 or 海 come out in their
@@ -85,9 +96,9 @@ in {
         # (input-method.nix). Text tagged lang=zh still gets the SC/TC cuts,
         # which noto-fonts-cjk-* ships in the same collection.
         defaultFonts = {
-          sansSerif = mkDefault ["Noto Sans" "Noto Sans CJK JP" "Noto Color Emoji"];
-          serif = mkDefault ["Noto Serif" "Noto Serif CJK JP" "Noto Color Emoji"];
-          monospace = mkDefault ["FiraCode Nerd Font Mono" "Noto Sans Mono CJK JP" "Noto Color Emoji"];
+          sansSerif = mkBefore ["Noto Sans" "Noto Sans CJK JP" "Noto Color Emoji"];
+          serif = mkBefore ["Noto Serif" "Noto Serif CJK JP" "Noto Color Emoji"];
+          monospace = mkBefore ["FiraCode Nerd Font Mono" "Noto Sans Mono CJK JP" "Noto Color Emoji"];
           emoji = mkDefault ["Noto Color Emoji"];
         };
       };
@@ -102,12 +113,6 @@ in {
       security.rtkit.enable = mkDefault true;
       services.colord.enable = mkDefault true;
       security.polkit.enable = mkDefault true;
-      services.libinput.touchpad = {
-        naturalScrolling = mkDefault true;
-        tapping = mkDefault true;
-        disableWhileTyping = mkDefault true;
-        additionalOptions = ''Option "PalmDetection" "true"'';
-      };
       xdg.portal = {
         enable = true;
       };
