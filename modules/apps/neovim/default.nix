@@ -398,13 +398,20 @@ in {
             back_to_insert()
           end, opts)
 
-          -- F5 / Ctrl+Ins: Copy selection to system clipboard
+          -- F5 / Ctrl+Ins: Copy selection to system clipboard. With nothing
+          -- selected F5 copies the current line (as F8 deletes it); left
+          -- unmapped while typing, the key wrote the text "<F5>" into the file.
           vim.keymap.set('v', '<F5>', '"+yi',                  opts)
-          vim.keymap.set('n', '<F5>', '"+yy',                  opts)
+          vim.keymap.set({ 'n', 'i' }, '<F5>', function()
+            vim.cmd('normal! "+yy')
+            echo_msg('  Line copied')
+          end, opts)
           vim.keymap.set('v', '<C-Insert>', '"+yi',            opts)
 
-          -- F6 / Shift+Del: Move / cut selection
+          -- F6 / Shift+Del: Move / cut selection; with nothing selected F6
+          -- cuts the current line.
           vim.keymap.set('v', '<F6>', '"+di', opts)
+          vim.keymap.set({ 'n', 'i' }, '<F6>', '<Cmd>normal! "+dd<CR>', opts)
           vim.keymap.set('v', '<S-Del>', '"+di', opts)
 
           -- Shift+Ins: Paste from the clipboard (Ctrl+R Ctrl+O inserts the
@@ -466,6 +473,10 @@ in {
           -- Ctrl+Z: Undo, Alt+R: Redo (mcedit)
           vim.keymap.set('n', '<C-z>', 'u',      opts)
           vim.keymap.set('i', '<C-z>', '<C-o>u', opts)
+          -- Also with text selected, where vim's own Ctrl+Z suspends the
+          -- editor to the shell ("suspended", back with fg). Esc drops the
+          -- selection first, and the Esc hook above returns to typing.
+          vim.keymap.set('v', '<C-z>', '<Esc><Cmd>undo<CR>', opts)
           vim.keymap.set('n', '<M-r>', '<C-r>',      opts)
           vim.keymap.set('i', '<M-r>', '<C-o><C-r>', opts)
 
