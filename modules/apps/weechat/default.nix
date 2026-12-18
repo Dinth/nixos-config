@@ -54,9 +54,6 @@
         /set plugins.var.perl.multiline.send_empty_lines off
         /set plugins.var.perl.multiline.magic_paste_only on
 
-        /autosort rules add slack.*.&slack
-        /autosort rules add ''${info:autosort_order,''${type},server,*,channel,private}
-
         /set plugins.var.python.slack.slack_timeout 50000
         /set plugins.var.python.slack.never_away true
         /set plugins.var.python.slack.auto_open_threads true
