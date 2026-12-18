@@ -47,6 +47,38 @@
       ${kscreenDoctor} "output.$output.scale.${displayScale}"
     done
   '';
+  hmConfig = config.home-manager.users.${primaryUsername};
+  pmStartup = hmConfig.programs.plasma.startup;
+  # The panel declared under programs.plasma.panels, packaged as the layout
+  # template plasmashell builds its default panel from (see xdg.dataFile
+  # below). The script is the one plasma-manager generates, minus its
+  # statement that removes every existing panel: at a first start there is
+  # none, and "Add Panel > Default Panel" should add a panel, not replace the
+  # others.
+  #
+  # One store directory holding real files, on purpose: KPackage ignores a
+  # package file whose resolved path lies outside the package directory
+  # (Package::filePath), which is what per-file store links would be.
+  panelTemplateId = "org.kde.plasma.desktop.defaultPanel";
+  panelTemplate =
+    pkgs.runCommand "plasma-declared-panel-template" {
+      metadata = builtins.toJSON {
+        KPackageStructure = "Plasma/LayoutTemplate";
+        KPlugin = {
+          Id = panelTemplateId;
+          Name = "Default Panel";
+          Description = "The panel declared in the NixOS configuration";
+        };
+        "X-Plasma-ContainmentCategories" = ["panel"];
+        "X-Plasma-Shell" = "plasmashell";
+      };
+      layout = builtins.replaceStrings ["panels().forEach((panel) => panel.remove());"] [""] pmStartup.desktopScript.panels.text;
+      passAsFile = ["metadata" "layout"];
+    } ''
+      mkdir -p $out/contents
+      cp "$metadataPath" $out/metadata.json
+      cp "$layoutPath" $out/contents/layout.js
+    '';
 in {
   options = {
     kde = {
@@ -222,8 +254,47 @@ in {
           "audio/x-matroska"
         ] (_: "org.kde.haruna.desktop");
 
+      # The panel is built by plasmashell itself while it starts, not by a
+      # script sent to it over D-Bus after login.
+      #
+      # plasma-manager's own way is the second: at the first login after every
+      # activation it deletes the layout file under the running plasmashell,
+      # removes all panels and adds them again. That is a visible rebuild at
+      # best, and no panel at all when the script runs too early or stops
+      # half way.
+      #
+      # Instead: a plasmashell that finds no layout file builds its default
+      # layout (ShellCorona::loadDefaultLayout). It first creates a desktop
+      # for every screen, then runs the Breeze layout script, which loads the
+      # layout template org.kde.plasma.desktop.defaultPanel. Templates are
+      # looked up in the user's data directory before the system's, so the
+      # one linked here is used in place of the stock panel. Should it ever be
+      # rejected, Plasma falls back to its stock panel, not to none.
+      xdg.dataFile = {
+        "plasma/layout-templates/${panelTemplateId}".source = panelTemplate;
+        # plasma-manager's panel script and its run-after-login wrapper: the
+        # template has replaced them. The other desktop scripts (desktop
+        # widgets, wallpaper) still run from the autostart entry below.
+        "plasma-manager/${pmStartup.scriptsDir}/${toString pmStartup.desktopScript.panels.priority}_desktop_script_panels.sh".enable = false;
+        "plasma-manager/${pmStartup.dataDir}/desktop_script_panels.js".enable = false;
+      };
+      # startplasma sources ~/.config/plasma-workspace/env/*.sh at every login
+      # before it starts anything else, so plasmashell always finds no layout
+      # file and builds the declared one. Not done at activation (the reset
+      # list): that also runs on a rebuild, under a running plasmashell.
+      #
+      # The run markers of plasma-manager's remaining desktop scripts go with
+      # it. Those scripts put the desktop widgets and the wallpaper into the
+      # same file, and would otherwise be skipped at a login that follows no
+      # activation (log out and in again without a reboot or rebuild).
+      xdg.configFile."plasma-workspace/env/reset-plasma-layout.sh".text = ''
+        ${lib.getExe' pkgs.coreutils "rm"} -f ${hmConfig.xdg.configHome}/plasma-org.kde.plasma.desktop-appletsrc ${hmConfig.xdg.dataHome}/plasma-manager/last_run_desktop_script_*
+      '';
+
       # Override plasma-manager autostart to wait for plasmashell DBus interface
       # This fixes the timing issue where scripts run before plasmashell is ready
+      # (The panel no longer depends on it, see above: what runs from here is
+      # the theme, desktop-widget and wallpaper scripts.)
       xdg.configFile."autostart/plasma-manager-autostart.desktop" = {
         force = true;
         text = ''
@@ -470,6 +541,8 @@ in {
           kwin."Window Close" = ["Alt+F4" "Meta+Q"];
           plasmashell."manage activities" = "none";
         };
+        # Applied as plasmashell's default layout, not by plasma-manager's
+        # script after login: see xdg.dataFile above.
         panels = [
           {
             location = "bottom";
