@@ -13,6 +13,12 @@
   # has no theme.flavor). vivid is not a catppuccin/nix module, so its theme
   # name has to be interpolated explicitly.
   themeFlavor = config.theme.flavor;
+  # What Esc Esc puts in front of a command: doas on the NixOS hosts (sudo is
+  # switched off in modules/system/security.nix), sudo on macOS.
+  elevate =
+    if isDarwin
+    then "sudo"
+    else "doas";
 in {
   config = mkIf cfg.enable {
     programs.zsh =
@@ -84,6 +90,9 @@ in {
           path = "${config.xdg.dataHome}/zsh/history";
           extended = true;
           ignoreDups = true;
+          # Up/Down and the other history searches show a command once, however
+          # many times it is in the history.
+          findNoDups = true;
           ignoreSpace = true;
         };
 
@@ -132,6 +141,15 @@ in {
           # listed, a file is shown by bat. Limited to "argument-*" so that
           # completing an option (ls -<Tab>) does not open an empty preview.
           zstyle ':fzf-tab:complete:(bat|cat|less|nvim|vim|vi|mcedit|ls|eza|cp|mv|rm|ln|chmod|chown|diff|difft):argument-*' fzf-preview '[[ -d $realpath ]] && ${getExe pkgs.eza} -1 --color=always --icons=always --group-directories-first $realpath || ${getExe pkgs.bat} --color=always --style=numbers --line-range=:200 $realpath 2>/dev/null'
+
+          ${lib.optionalString (!isDarwin) ''
+            # systemctl <verb> <Tab>: the unit's status next to the list.
+            zstyle ':fzf-tab:complete:systemctl-*:*' fzf-preview 'SYSTEMD_COLORS=1 systemctl status -- $word'
+            # kill <Tab> / ps <Tab>: the full command line of the process, which
+            # the list itself cuts off.
+            zstyle ':fzf-tab:complete:(kill|ps):argument-rest' fzf-preview '[[ $group == "[process ID]" ]] && ps --pid=$word -o cmd --no-headers -w -w'
+            zstyle ':fzf-tab:complete:(kill|ps):argument-rest' fzf-flags --preview-window=down:3:wrap
+          ''}
 
           autoload -Uz compinit
 
@@ -184,6 +202,31 @@ in {
           bindkey '^[[B' down-line-or-beginning-search
           bindkey '^[OB' down-line-or-beginning-search
           bindkey '^X^E' edit-command-line
+
+          # A word ends at a slash: Ctrl+Backspace, Ctrl+Delete and Ctrl+Left/
+          # Right work on one path component, not the whole path. (zsh counts
+          # every character listed in WORDCHARS as part of a word.)
+          WORDCHARS=''${WORDCHARS//\//}
+
+          # Esc Esc: put ${elevate} in front of the command being typed, or of
+          # the previous one when the line is empty; a second time takes it
+          # off again. Bound in all three keymaps, so it works whichever one
+          # the prompt is in.
+          function _elevate_command_line() {
+            [[ -z $BUFFER ]] && zle up-history
+            local cursor=$CURSOR
+            if [[ $BUFFER == "${elevate} "* ]]; then
+              BUFFER=''${BUFFER#"${elevate} "}
+              CURSOR=$(( cursor > ${toString (builtins.stringLength elevate + 1)} ? cursor - ${toString (builtins.stringLength elevate + 1)} : 0 ))
+            else
+              BUFFER="${elevate} $BUFFER"
+              CURSOR=$(( cursor + ${toString (builtins.stringLength elevate + 1)} ))
+            fi
+          }
+          zle -N _elevate_command_line
+          bindkey -M emacs '\e\e' _elevate_command_line
+          bindkey -M viins '\e\e' _elevate_command_line
+          bindkey -M vicmd '\e\e' _elevate_command_line
 
           setopt AUTO_PUSHD PUSHD_SILENT PUSHD_TO_HOME PUSHD_IGNORE_DUPS PUSHD_MINUS
 
