@@ -131,17 +131,32 @@ in {
           vim.opt.number        = true      -- absolute line numbers
           vim.opt.mouse         = 'a'       -- mouse support
           vim.opt.wrap          = false     -- no word wrap (mcedit default)
-          vim.opt.showmode      = false     -- mode shown in statusline
+          vim.opt.showmode      = false     -- the status line flags it instead
           vim.opt.laststatus    = 2
           vim.opt.cursorline    = false
           vim.opt.signcolumn    = 'no'
+          vim.opt.scrolloff     = 3         -- lines kept visible around the cursor
+          vim.opt.title         = true      -- file name in the window/tab title
 
           -- Show tabs and trailing spaces (mcedit editor_visible_tabs/spaces)
           vim.opt.list      = true
           vim.opt.listchars = { tab = '» ', trail = '·', nbsp = '␣' }
 
-          -- Status line: filename + flags on left, line/col on right
-          vim.opt.statusline = '  %f %m%r%h  %=%l/%L  Col:%-3c  '
+          -- Status line: filename + flags on left, line/col on right. Typing
+          -- (insert mode) is the normal state and shows nothing extra; any
+          -- other state is flagged at the far left, so it is never a mystery
+          -- why the keys stopped typing.
+          function _G.mcedit_mode_flag()
+            local labels = {
+              n = vim.bo.modifiable and 'COMMAND MODE  Esc: back to typing' or 'VIEWING  F10: close',
+              v = 'MARK', V = 'MARK LINES', ['\22'] = 'MARK COLUMN',
+              s = 'SELECT', S = 'SELECT', ['\19'] = 'SELECT',
+              R = 'OVERWRITE  Insert: back to inserting',
+            }
+            local label = labels[vim.api.nvim_get_mode().mode:sub(1, 1)]
+            return label and ('%#IncSearch# ' .. label .. ' %* ') or ""
+          end
+          vim.opt.statusline = '%{%v:lua.mcedit_mode_flag()%}  %f %m%r%h  %=%l/%L  Col:%-3c  '
 
           -- Function-key hint bar (tabline, mimicking mcedit's bottom keybar)
           vim.opt.showtabline = 2
@@ -149,9 +164,11 @@ in {
 
           -- Shift+arrows select, as in mcedit: in insert mode they start a
           -- selection in which typing replaces the text, and an unshifted
-          -- arrow ends it and goes back to typing.
+          -- arrow ends it and goes back to typing. Dragging with the mouse
+          -- makes the same kind of selection ('mouse'); without it the drag
+          -- gave vim's Visual mode, where a typed letter runs a command.
           vim.opt.keymodel   = { 'startsel', 'stopsel' }
-          vim.opt.selectmode = { 'key' }
+          vim.opt.selectmode = { 'key', 'mouse' }
 
           -- Editing (mirrors mc editor settings: tab=2, fill with spaces)
           vim.opt.tabstop     = 2
@@ -169,6 +186,43 @@ in {
           -- Undo history survives closing the file (kept under
           -- ~/.local/state/nvim/undo), so Ctrl+Z still works the next day.
           vim.opt.undofile = true
+          -- No swap files: nothing here is edited from two places at once, and
+          -- a leftover one answers the next open with vim's "swap file
+          -- already exists" dialog.
+          vim.opt.swapfile = false
+
+          -- Files in temporary directories leave nothing behind. `ragenix -e`
+          -- decrypts a secret into /tmp and opens it here, zsh's Ctrl+X Ctrl+E
+          -- does the same with the command line; an undo file would keep the
+          -- replaced lines in plain text under ~/.local/state/nvim/undo for
+          -- good, and the session file (shada) keeps deleted and copied text.
+          -- For such a file: no undo file, and this nvim writes no shada.
+          do
+            local temp_dirs = { '/tmp/*', '/private/tmp/*', '/var/tmp/*', '/dev/shm/*', '/run/*', '/var/folders/*', '/private/var/folders/*' }
+            if vim.env.TMPDIR and vim.env.TMPDIR ~= "" then
+              table.insert(temp_dirs, (vim.env.TMPDIR:gsub('/+$', "")) .. '/*')
+            end
+            vim.api.nvim_create_autocmd({ 'BufNewFile', 'BufReadPre', 'BufWritePre' }, {
+              pattern = temp_dirs,
+              callback = function()
+                vim.opt_local.undofile = false
+                vim.opt.shadafile = 'NONE'
+              end,
+            })
+          end
+
+          -- Reopen a file where it was left (mcedit's "save file position").
+          -- Not for git's commit and rebase files, which are new every time.
+          vim.api.nvim_create_autocmd('BufReadPost', {
+            callback = function(ev)
+              local name = vim.fn.fnamemodify(ev.file, ':t')
+              if name:match('_EDITMSG$') or name == 'MERGE_MSG' or name == 'git-rebase-todo' or vim.wo.diff then return end
+              local mark = vim.api.nvim_buf_get_mark(ev.buf, '"')
+              if mark[1] > 1 and mark[1] <= vim.api.nvim_buf_line_count(ev.buf) then
+                pcall(vim.api.nvim_win_set_cursor, 0, mark)
+              end
+            end,
+          })
 
           -- Clipboard over SSH: there is no clipboard program on the remote
           -- side, so F5/F6 copy through the terminal instead (OSC 52), which
@@ -261,6 +315,20 @@ in {
               if vim.bo.modifiable and not vim.bo.readonly then vim.cmd('startinsert') end
             end)
           end
+
+          -- Esc and Ctrl+C do not leave typing for vim's command mode: they
+          -- close the completion menu and clear the search highlight, nothing
+          -- more. This is the stand-in for the removed 'insertmode' option
+          -- that :help vim_diff gives. Ctrl+L is the way into command mode
+          -- for whoever wants it; Esc there, or with a block marked, goes
+          -- back to typing.
+          vim.keymap.set('i', '<Esc>', '<C-x><C-z><C-]><Cmd>nohlsearch<CR>', opts)
+          vim.keymap.set('i', '<C-c>', '<C-x><C-z>', opts)
+          vim.keymap.set('i', '<C-l>', '<C-x><C-z><C-]><Esc>', opts)
+          vim.on_key(function(key)
+            if key ~= '\27' or vim.fn.getcmdtype() ~= "" then return end
+            if vim.api.nvim_get_mode().mode:find('^[nvV\22sS\19]') then back_to_insert() end
+          end)
 
           -- Save the current buffer, prompting for a name if it's unnamed.
           -- Nix files are formatted first by the language server (nil, which
@@ -402,8 +470,12 @@ in {
           vim.keymap.set('i', '<M-r>', '<C-o><C-r>', opts)
 
           -- Ctrl+Y: Delete current line (mcedit)
+          -- With the completion menu open it keeps vim's meaning there:
+          -- accept the highlighted entry.
           vim.keymap.set('n', '<C-y>', '<Cmd>normal! dd<CR>', opts)
-          vim.keymap.set('i', '<C-y>', '<Cmd>normal! dd<CR>', opts)
+          vim.keymap.set('i', '<C-y>', function()
+            return vim.fn.pumvisible() == 1 and '<C-y>' or '<Cmd>normal! dd<CR>'
+          end, { noremap = true, silent = true, expr = true })
 
           -- Ctrl+K: Cut to end of line (mcedit)
           vim.keymap.set('n', '<C-k>', 'D',      opts)
@@ -412,6 +484,12 @@ in {
           -- Ctrl+A / Ctrl+E: Line start / end
           vim.keymap.set('i', '<C-a>', '<Home>', opts)
           vim.keymap.set('i', '<C-e>', '<End>',  opts)
+
+          -- Ctrl+Backspace / Ctrl+Delete: delete a word, as at the zsh prompt.
+          -- Terminals send Ctrl+Backspace either as Ctrl+H or as itself.
+          vim.keymap.set('i', '<C-h>',   '<C-w>',    opts)
+          vim.keymap.set('i', '<C-BS>',  '<C-w>',    opts)
+          vim.keymap.set('i', '<C-Del>', '<C-o>dw',  opts)
         '';
       };
     });
