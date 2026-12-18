@@ -345,6 +345,16 @@ in {
       # This fixes the timing issue where scripts run before plasmashell is ready
       # (The panel no longer depends on it, see above: what runs from here is
       # the theme, desktop-widget and wallpaper scripts.)
+      #
+      # Since plasma-manager#665 its own entry is no longer the file replaced
+      # below: it goes through xdg.autostart.entries and lands in
+      # ~/.config/autostart under its store name, hash included. Left on, both
+      # would run at login, and the unguarded one first: against a plasmashell
+      # that has no desktops yet its scripts do nothing, are marked as run,
+      # and the wrapper then skips them. plasma-manager only sets the switch
+      # as a default, and nothing else here uses xdg.autostart (the other
+      # autostart entries are plain files).
+      xdg.autostart.enable = false;
       xdg.configFile."autostart/plasma-manager-autostart.desktop" = {
         force = true;
         text = ''
