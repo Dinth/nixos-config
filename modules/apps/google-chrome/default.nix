@@ -96,6 +96,22 @@
     SpellcheckLanguage = ["en-GB" "pl"];
   };
 
+  # mailto links open a Gmail compose window. graphical.nix makes Chrome the
+  # system's mailto handler; this tells Chrome what to do with the link, the
+  # same registration Gmail asks for in the address bar. Chrome accepts
+  # RegisteredProtocolHandlers as a recommended policy only (never mandatory),
+  # hence the recommended/ directory below; the URL is the one Gmail
+  # registers itself.
+  protocolHandlersPolicy = builtins.toJSON {
+    RegisteredProtocolHandlers = [
+      {
+        protocol = "mailto";
+        url = "https://mail.google.com/mail/?extsrc=mailto&url=%s";
+        default = true;
+      }
+    ];
+  };
+
   chromePackage = pkgs.google-chrome.override {
     commandLineArgs = chromeFlags;
   };
@@ -112,6 +128,7 @@ in {
         "/opt/chrome/policies/enrollment/CloudManagementEnrollmentOptions".text = "Mandatory";
         "opt/chrome/policies/managed/extensions.json".text = extensionsPolicy;
         "opt/chrome/policies/managed/spellcheck.json".text = spellcheckPolicy;
+        "opt/chrome/policies/recommended/protocol-handlers.json".text = protocolHandlersPolicy;
       }
       // lib.optionalAttrs languagetool {
         "opt/chrome/policies/managed/languagetool.json".text = languagetoolPolicy;
