@@ -79,6 +79,51 @@
       cp "$metadataPath" $out/metadata.json
       cp "$layoutPath" $out/contents/layout.js
     '';
+  # Plasma's system monitor widget with two lines of its view changed, linked
+  # into the user's data directory below (an applet's package is looked up
+  # there before the system's; its C++ plugin stays the installed one).
+  #
+  # Without it the widgets under programs.plasma.desktop.widgets are empty
+  # frames. A widget that a layout script adds with a size, which is how
+  # plasma-manager adds desktop widgets, gets its view built before the applet
+  # is initialised: Containment::addApplet emits appletAboutToBeAdded, which
+  # creates and sizes the view, and only then calls applet->init(). The view
+  # reads Plasmoid.faceController right away, and init() is what creates it.
+  # The property is declared CONSTANT, so the binding is never evaluated
+  # again; null checks alone (tried in March) leave the frame just as empty.
+  # Here the view keeps its own reference and fills it in once control is
+  # back in the event loop, by which time init() has run. Widgets restored
+  # from the layout file or dropped in by hand were never affected.
+  # Unchanged in plasma-workspace master as of 2026-12.
+  #
+  # --replace-fail: a Plasma release that touches these lines fails the build
+  # here, so the change is re-read against the new file or dropped.
+  systemMonitorApplet =
+    pkgs.runCommand "plasma-systemmonitor-applet-late-init" {
+      contentItemLine = "contentItem: Plasmoid.faceController.fullRepresentation";
+      contentItemFix = ''
+        property var faceController: Plasmoid.faceController
+        Component.onCompleted: {
+            if (!faceController) {
+                Qt.callLater(function() {
+                    chartFace.faceController = Plasmoid.faceController;
+                });
+            }
+        }
+        contentItem: faceController ? faceController.fullRepresentation : null
+      '';
+      targetLine = "target: Plasmoid.faceController.fullRepresentation";
+      targetFix = ''
+        target: chartFace.faceController ? chartFace.faceController.fullRepresentation : null
+        when: !!chartFace.faceController
+      '';
+    } ''
+      cp -rL ${pkgs.kdePackages.plasma-workspace}/share/plasma/plasmoids/org.kde.plasma.systemmonitor $out
+      chmod -R u+w $out
+      substituteInPlace $out/contents/ui/FullRepresentation.qml \
+        --replace-fail "$contentItemLine" "$contentItemFix" \
+        --replace-fail "$targetLine" "$targetFix"
+    '';
 in {
   options = {
     kde = {
@@ -270,14 +315,19 @@ in {
       # looked up in the user's data directory before the system's, so the
       # one linked here is used in place of the stock panel. Should it ever be
       # rejected, Plasma falls back to its stock panel, not to none.
-      xdg.dataFile = {
-        "plasma/layout-templates/${panelTemplateId}".source = panelTemplate;
-        # plasma-manager's panel script and its run-after-login wrapper: the
-        # template has replaced them. The other desktop scripts (desktop
-        # widgets, wallpaper) still run from the autostart entry below.
-        "plasma-manager/${pmStartup.scriptsDir}/${toString pmStartup.desktopScript.panels.priority}_desktop_script_panels.sh".enable = false;
-        "plasma-manager/${pmStartup.dataDir}/desktop_script_panels.js".enable = false;
-      };
+      xdg.dataFile =
+        {
+          "plasma/layout-templates/${panelTemplateId}".source = panelTemplate;
+          # plasma-manager's panel script and its run-after-login wrapper: the
+          # template has replaced them. The other desktop scripts (desktop
+          # widgets, wallpaper) still run from the autostart entry below.
+          "plasma-manager/${pmStartup.scriptsDir}/${toString pmStartup.desktopScript.panels.priority}_desktop_script_panels.sh".enable = false;
+          "plasma-manager/${pmStartup.dataDir}/desktop_script_panels.js".enable = false;
+        }
+        # Only where desktop widgets are declared (desktop.widgets below).
+        // lib.optionalAttrs (machineType == "desktop") {
+          "plasma/plasmoids/org.kde.plasma.systemmonitor".source = systemMonitorApplet;
+        };
       # startplasma sources ~/.config/plasma-workspace/env/*.sh at every login
       # before it starts anything else, so plasmashell always finds no layout
       # file and builds the declared one. Not done at activation (the reset
@@ -546,6 +596,10 @@ in {
         panels = [
           {
             location = "bottom";
+            # Plasma's own default. plasma-manager's is off, and it always
+            # writes the value, so undeclared the panel was pinned to the
+            # screen edge.
+            floating = true;
             widgets = [
               # --- Applet 3: Application Launcher ---
               {
