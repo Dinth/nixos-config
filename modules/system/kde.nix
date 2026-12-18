@@ -303,9 +303,24 @@ in {
         Install.WantedBy = ["graphical-session.target"];
       };
 
+      # Okular ignores the "restricted" flags a PDF can carry, so text can be
+      # copied from and pages printed of such a file. package = null: Okular
+      # itself comes with the plasma6 module.
+      programs.okular = {
+        enable = true;
+        package = null;
+        general.obeyDrm = false;
+      };
+
       programs.plasma = {
         enable = true;
         overrideConfig = true;
+        # overrideConfig deletes this file at every activation (each boot and
+        # each rebuild), and it holds the list of activities: with none left,
+        # kactivitymanagerd creates a new "Default" under a new id at the next
+        # login. Dolphin's Recent Files and the launcher's recent and frequent
+        # lists are kept per activity id, so they started empty every time.
+        resetFilesExclude = ["kactivitymanagerdrc"];
         session.sessionRestore.restoreOpenApplicationsOnLogin = "startWithEmptySession";
         input.keyboard = {
           numlockOnStartup = "on";
@@ -448,6 +463,12 @@ in {
         };
         krunner.shortcuts = {
           launch = "Meta+Space";
+        };
+        # Meta+Q closes the window, next to Alt+F4. Plasma's default use of
+        # the key, the activity switcher, is unbound to free it.
+        shortcuts = {
+          kwin."Window Close" = ["Alt+F4" "Meta+Q"];
+          plasmashell."manage activities" = "none";
         };
         panels = [
           {
@@ -722,6 +743,12 @@ in {
             };
           };
           "krunnerrc"."General"."FreeFloating" = true;
+          # Clipboard history: 100 entries instead of 20, and copied images
+          # (screenshots from Spectacle) are kept in it too.
+          "klipperrc"."General" = {
+            "MaxClipItems" = 100;
+            "SaveImages" = true;
+          };
           "kscreenlockerrc" = {
             "Greeter"."WallpaperPlugin" = "org.kde.potd";
             "Greeter/Wallpaper/org.kde.potd/General"."Provider" = "simonstalenhag";
@@ -783,6 +810,12 @@ in {
           # so indexing is pinned on here rather than left to the default.
           "baloofilerc"."Basic Settings"."Indexing-Enabled" = true;
           "baloofilerc"."General" = {
+            # Baloo's own record of its index format. overrideConfig strips
+            # every key not declared here, and Baloo takes a missing dbVersion
+            # for an outdated index: it deleted the index at each login and
+            # indexed the home directory from scratch. persistent leaves the
+            # key as Baloo wrote it.
+            "dbVersion".persistent = true;
             # Tablet: file names only. That is all Dolphin's search needs, and
             # extracting text from every document costs RAM and battery the
             # tablet is short of. The desktop keeps content indexing (false is
