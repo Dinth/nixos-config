@@ -16,6 +16,37 @@
     if machineType == "tablet"
     then 36
     else 24;
+  # Scale of the host's own display. KWin keeps it per output in
+  # ~/.config/kwinoutputconfig.json, a state file it rewrites itself and that
+  # plasma-manager has no option for, so a fresh install would get whatever
+  # KWin guesses from the panel's DPI. The kde-display-scale service below
+  # asks the running KWin for this value at every login instead.
+  #
+  # kwinrc [Xwayland] Scale is not an input: KWin 6 writes that key itself,
+  # from the largest output scale, so X clients follow this value too.
+  displayScale =
+    if machineType == "tablet"
+    then "1.5"
+    else "1.25";
+  kscreenDoctor = lib.getExe' pkgs.kdePackages.libkscreen "kscreen-doctor";
+  # The built-in panel where there is one (the tablet, docked or not),
+  # otherwise the primary output (the desktop's monitor). Other screens keep
+  # the scale chosen for them in System Settings. Outputs already at the
+  # wanted scale are left alone.
+  setDisplayScale = pkgs.writeShellScript "kde-display-scale" ''
+    set -euo pipefail
+    outputs=$(${kscreenDoctor} -j | ${lib.getExe pkgs.jq} -r --argjson want ${displayScale} '
+      [.outputs[] | select(.connected and .enabled != false)] as $on
+      | [$on[] | select(.name | test("^(eDP|LVDS|DSI)"))] as $panel
+      | (if ($panel | length) > 0 then $panel else [$on[] | select(.priority == 1)] end)[]
+      | select(.scale != $want)
+      | .name
+    ')
+    for output in $outputs; do
+      echo "display scale: setting $output to ${displayScale}"
+      ${kscreenDoctor} "output.$output.scale.${displayScale}"
+    done
+  '';
 in {
   options = {
     kde = {
@@ -38,35 +69,40 @@ in {
     ];
     # The touch keyboard (plasma-keyboard) is already part of the plasma6
     # module's default package set; kwinrc below switches it on for the tablet.
-    environment.systemPackages = with pkgs; [
-      kdePackages.korganizer
-      kdePackages.kontact
-      kdePackages.kio-extras
-      kdePackages.kio-fuse
-      kdePackages.dolphin-plugins
-      kdePackages.ktorrent
-      kdePackages.kdepim-addons
-      kdePackages.kompare
-      kdePackages.kaccounts-providers
-      kdePackages.kaccounts-integration
-      kdePackages.skanlite
-      kdePackages.phonon-vlc
-      kdePackages.ksshaskpass
-      kdePackages.ark
-      kdePackages.kservice
-      kdePackages.kdegraphics-thumbnailers
-      kdePackages.kimageformats
-      kdePackages.qtimageformats
-      kdePackages.ffmpegthumbs
-      kdePackages.filelight # disk usage visualiser
-      kdePackages.kcalc # calculator
-      kdePackages.gwenview # image viewer
-      haruna # KDE video player based on mpv
-      kdePackages.ksystemlog
-      libreoffice-qt
-      kdePackages.isoimagewriter
-      kdePackages.plasma-browser-integration
-    ];
+    environment.systemPackages = with pkgs;
+      [
+        kdePackages.kio-extras
+        kdePackages.kio-fuse
+        kdePackages.dolphin-plugins
+        kdePackages.ktorrent
+        kdePackages.kompare
+        kdePackages.kaccounts-providers
+        kdePackages.kaccounts-integration
+        kdePackages.skanlite
+        kdePackages.phonon-vlc
+        kdePackages.ksshaskpass
+        kdePackages.ark
+        kdePackages.kservice
+        kdePackages.kdegraphics-thumbnailers
+        kdePackages.kimageformats
+        kdePackages.qtimageformats
+        kdePackages.ffmpegthumbs
+        kdePackages.filelight # disk usage visualiser
+        kdePackages.kcalc # calculator
+        kdePackages.gwenview # image viewer
+        haruna # KDE video player based on mpv
+        kdePackages.ksystemlog
+        libreoffice-qt
+        kdePackages.isoimagewriter
+        kdePackages.plasma-browser-integration
+      ]
+      # KDE PIM stays off the tablet: these and programs.kde-pim below are what
+      # bring in Akonadi, which runs its own MariaDB server and costs RAM the
+      # tablet does not have to spare.
+      ++ lib.optionals (machineType != "tablet") [
+        kdePackages.korganizer
+        kdePackages.kdepim-addons
+      ];
     # No xdg.portal settings: the plasma6 module installs the KDE, GTK and
     # KWallet portals and points xdg-desktop-portal at plasma-workspace's
     # kde-portals.conf. A portals.conf written from here (xdg.portal.config)
@@ -75,11 +111,10 @@ in {
     programs = {
       partition-manager.enable = true;
       # `enable` is what installs anything at all (Akonadi and the PIM
-      # runtime); `kontact` alone is ignored without it.
-      kde-pim = {
-        enable = true;
-        kontact = true;
-      };
+      # runtime), and since 26.11 KMail, Kontact and Merkuro each default to
+      # it. Off on the tablet (see systemPackages above); the plasma6 module
+      # would otherwise switch it on there by default.
+      kde-pim.enable = machineType != "tablet";
       kdeconnect.enable = true;
     };
     qt = {
@@ -100,8 +135,10 @@ in {
     # Session variables for KDE
     environment.sessionVariables = {
       # QT_QPA_PLATFORMTHEME comes from qt.platformTheme above.
-      # Prefer Wayland but fall back to X (xcb) so Qt apps still launch in an
-      # X11 session; bare "wayland" hard-fails them outside a Wayland session.
+      # Prefer Wayland but fall back to X (xcb) where there is no Wayland
+      # socket to connect to, e.g. inside Steam's gamescope session
+      # (modules/apps/steam); bare "wayland" hard-fails Qt apps there. Plasma
+      # itself has had no X11 session since 6.8.
       QT_QPA_PLATFORM = "wayland;xcb";
       # Let KWin draw server-side window decorations for Qt clients.
       QT_WAYLAND_DISABLE_WINDOWDECORATION = "1";
@@ -229,6 +266,27 @@ in {
         size = cursorSize;
       };
 
+      # Applies displayScale (see the let block) once KWin is up. A session
+      # service because only the running compositor can change an output;
+      # retried a few times because the session target can be reached before
+      # KWin answers (same pattern as modules/hardware/eizo).
+      systemd.user.services.kde-display-scale = {
+        Unit = {
+          Description = "Set the display scale of this host's own screen";
+          After = ["graphical-session.target"];
+          PartOf = ["graphical-session.target"];
+          StartLimitIntervalSec = 120;
+          StartLimitBurst = 5;
+        };
+        Service = {
+          Type = "oneshot";
+          ExecStart = "${setDisplayScale}";
+          Restart = "on-failure";
+          RestartSec = 10;
+        };
+        Install.WantedBy = ["graphical-session.target"];
+      };
+
       programs.plasma = {
         enable = true;
         overrideConfig = true;
@@ -270,12 +328,16 @@ in {
         # hosts/michal-surface-go/hardware-configuration.nix: hibernate after
         # 30 minutes asleep) has to be asked for here as well. Timeouts are in
         # seconds; the five minutes on battery match logind's IdleActionSec.
+        # powerProfile is what PowerDevil asks power-profiles-daemon for in
+        # each state: power saving off the charger, and balanced named for AC
+        # so that plugging back in leaves power saving again.
         powerdevil =
           lib.optionalAttrs (machineType == "tablet") {
             AC = {
               powerButtonAction = "sleep";
               whenLaptopLidClosed = "sleep";
               whenSleepingEnter = "standbyThenHibernate";
+              powerProfile = "balanced";
               dimDisplay = {
                 enable = true;
                 idleTimeout = 300;
@@ -293,6 +355,7 @@ in {
               powerButtonAction = "sleep";
               whenLaptopLidClosed = "sleep";
               whenSleepingEnter = "standbyThenHibernate";
+              powerProfile = "powerSaving";
               dimDisplay = {
                 enable = true;
                 idleTimeout = 60;
@@ -315,6 +378,7 @@ in {
               powerButtonAction = "sleep";
               whenLaptopLidClosed = "sleep";
               whenSleepingEnter = "standbyThenHibernate";
+              powerProfile = "powerSaving";
               dimDisplay = {
                 enable = true;
                 idleTimeout = 30;
@@ -328,6 +392,10 @@ in {
                 idleTimeout = 120;
               };
             };
+            # At the critical level, hibernate rather than sit in suspend
+            # until the battery is flat. The low and critical thresholds
+            # themselves are left at PowerDevil's defaults.
+            batteryLevels.criticalAction = "hibernate";
           }
           # Desktop: PowerDevil's own 6.8 defaults, written down (screen off
           # after 10 minutes idle, sleep after 15). powerdevilrc is reset at
@@ -604,10 +672,6 @@ in {
           };
           "kwinrc" =
             {
-              "Xwayland"."Scale" =
-                if (machineType == "tablet")
-                then 1.5
-                else 1.25;
               "NightColor" = {
                 "Active" = true;
                 "NightTemperature" = 4800;

@@ -7,6 +7,18 @@
   inherit (lib) mkIf;
   cfg = config.kde;
   primaryUsername = config.primaryUser.name;
+  # The editor colour theme follows theme.flavor, as Konsole's default profile
+  # does. KSyntaxHighlighting ships all four Catppuccin themes; these are the
+  # names in their metadata.
+  colorTheme =
+    {
+      latte = "Catppuccin Latte";
+      frappe = "Catppuccin Frappé";
+      macchiato = "Catppuccin Macchiato";
+      mocha = "Catppuccin Mocha";
+    }.${
+      config.theme.flavor
+    };
   customLSPServers = {
     nix = {
       command = ["${pkgs.nil}/bin/nil"];
@@ -260,8 +272,11 @@ in {
         };
         "KTextEditor Renderer" = {
           "Animate Bracket Matching" = false;
-          "Auto Color Theme Selection" = true;
-          "Color Theme" = "Breeze Dark";
+          # Automatic selection picks a theme to match the window palette
+          # (Breeze Dark here) and ignores "Color Theme", so it has to be off
+          # for the named theme to apply.
+          "Auto Color Theme Selection" = false;
+          "Color Theme" = colorTheme;
           "Line Height Multiplier" = 1;
           "Show Indentation Lines" = true;
           "Show Whole Bracket Expression" = false;
