@@ -207,6 +207,17 @@
       ' ${pkgs.mc}/etc/mc/filehighlight.ini > $out
     '';
 
+  # Puts $out on the clipboard, for the two "copy path" menu entries. A menu
+  # line is a shell command in which mc reads % as its own macro character,
+  # hence %%. A host with no clipboard of its own (the server) hands the text
+  # to the terminal being typed on with OSC 52, as the zsh pbcopy does.
+  menuCopyOut =
+    if isDarwin
+    then ''printf '%%s' "$out" | /usr/bin/pbcopy''
+    else if config.graphical.enable or false
+    then ''printf '%%s' "$out" | ${pkgs.wl-clipboard}/bin/wl-copy''
+    else ''printf '\033]52;c;%%s\a' "$(printf '%%s' "$out" | ${lib.getExe' pkgs.coreutils "base64"} -w0)" > /dev/tty'';
+
   # F2 user menu. Stock mc.menu is a museum piece — uudecoding Usenet articles,
   # latex + xdvi, "copy file to remote host" — so it is replaced outright.
   # shell_patterns=0 puts the conditions below into regex mode.
@@ -234,6 +245,16 @@
     + t t | t r
     s       sha256sum of selection
             %view{ascii} sha256sum %s
+
+    P       Copy the full path of the selection to the clipboard
+            out=$(for f in %s; do printf '%%s\n' %d/"$f"; done)
+            ${menuCopyOut}
+            printf '%%s\n' "$out"
+
+    N       Copy the file name of the selection to the clipboard
+            out=$(for f in %s; do printf '%%s\n' "$f"; done)
+            ${menuCopyOut}
+            printf '%%s\n' "$out"
 
     + f \.nix$ & t r
     n       Format this file with alejandra
