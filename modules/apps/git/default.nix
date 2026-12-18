@@ -11,11 +11,24 @@ in {
   config = mkIf cfg.enable {
     home-manager.users.${primaryUsername} = {
       catppuccin.lazygit.enable = true;
+      catppuccin.delta.enable = true;
       programs = {
         git = {
           enable = true;
           settings.user.name = "Michal Gawronski-Kot";
           settings.user.email = "michal@gawronskikot.com";
+          # Ignored in every repository (~/.config/git/ignore): what direnv,
+          # nix build, Finder and editors leave behind. `result` only at the
+          # top of a repository, where nix puts it, so a real directory of
+          # that name deeper down is still seen.
+          ignores = [
+            ".direnv/"
+            "/result"
+            "/result-*"
+            ".DS_Store"
+            "*.swp"
+            "*~"
+          ];
           settings = {
             # Pushes to an https remote go over SSH (the key, not a token);
             # fetches stay on https. Rewriting fetches too (insteadOf) made
@@ -45,9 +58,11 @@ in {
             # Remember how conflicts were resolved and replay them on the next
             # rebase/merge that hits the same conflict.
             rerere.enabled = true;
-            # Conflict markers also show the common ancestor, which is usually
-            # what tells the two sides apart.
-            merge.conflictStyle = "zdiff3";
+            # merge.conflictStyle is "diff3", set by the mergiraf integration
+            # below: conflict markers also show the common ancestor, which is
+            # usually what tells the two sides apart. Not zdiff3, which moves
+            # the lines both sides share out of the conflict; mergiraf rebuilds
+            # the three versions from the markers and cannot parse them then.
             # Rebase with uncommitted changes (stash, rebase, unstash), and act
             # on fixup!/squash! commits without being told --autosquash.
             rebase.autoStash = true;
@@ -86,6 +101,18 @@ in {
             push.followTags = true;
             # Check objects received on fetch for corruption.
             fetch.fsckObjects = true;
+            # The check also rejects three harmless oddities that old commits
+            # in long-lived repositories carry (written by early git versions
+            # and other tools), and with them the whole clone or fetch.
+            fetch.fsck = {
+              zeroPaddedFilemode = "ignore";
+              badTimezone = "ignore";
+              missingSpaceBeforeDate = "ignore";
+            };
+            # `git stauts`: ask whether `status` was meant and run it on y.
+            help.autocorrect = "prompt";
+            # Branch and tag lists in columns when they outgrow the screen.
+            column.ui = "auto";
             # v1.10 after v1.9 in `git tag`.
             tag.sort = "version:refname";
           };
@@ -102,6 +129,16 @@ in {
           };
         };
 
+        # Merge driver that understands syntax: when git's line-based merge
+        # conflicts, mergiraf merges the two sides as code (both add an
+        # import, a function was moved and edited) and only leaves markers
+        # where the change really clashes. Used by merge, rebase, cherry-pick
+        # and revert; `mergiraf=0 git rebase ...` turns it off for one command.
+        mergiraf = {
+          enable = true;
+          enableGitIntegration = true;
+        };
+
         # GitHub CLI. SSH protocol matches the pushInsteadOf rewrites above; log in
         # once per host with `gh auth login` (token lives in ~/.config/gh/hosts.yml).
         gh = {
@@ -112,15 +149,19 @@ in {
         # Terminal UI for git: stage single hunks, reorder and squash commits.
         lazygit = {
           enable = true;
-          # Diff renderers lazygit cycles through with `|`: delta first, then
-          # difftastic for a structural view.
-          settings.git.diffRenderers = [
-            {command = "delta --{{colorScheme}} --paging=never";}
-            {
-              type = "extDiff";
-              command = "${lib.getExe pkgs.difftastic} --color=always --background={{colorScheme}} --context={{diffContext}}";
-            }
-          ];
+          settings = {
+            # File type icons in the file lists (Nerd Fonts v3 glyphs).
+            gui.nerdFontsVersion = "3";
+            # Diff renderers lazygit cycles through with `|`: delta first, then
+            # difftastic for a structural view.
+            git.diffRenderers = [
+              {command = "delta --{{colorScheme}} --paging=never";}
+              {
+                type = "extDiff";
+                command = "${lib.getExe pkgs.difftastic} --color=always --background={{colorScheme}} --context={{diffContext}}";
+              }
+            ];
+          };
         };
       };
     };
