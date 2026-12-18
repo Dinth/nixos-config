@@ -68,14 +68,13 @@ in {
       pkgs.kdePackages.elisa
       pkgs.kdePackages.khelpcenter
     ];
-    # The touch keyboard (plasma-keyboard) is already part of the plasma6
-    # module's default package set; kwinrc below switches it on for the tablet.
+    # Only what the plasma6 module's default package set and programs.kde-pim
+    # below do not already install: Dolphin's plugins, Ark, Gwenview, the KIO
+    # workers, thumbnailers, image format plugins and Kontact all come from
+    # those. So does the touch keyboard (plasma-keyboard), which kwinrc below
+    # switches on for the tablet.
     environment.systemPackages = with pkgs; [
       kdePackages.korganizer
-      kdePackages.kontact
-      kdePackages.kio-extras
-      kdePackages.kio-fuse
-      kdePackages.dolphin-plugins
       kdePackages.ktorrent
       kdePackages.kdepim-addons
       kdePackages.kompare
@@ -87,22 +86,13 @@ in {
       kdePackages.kaccounts-integration
       kdePackages.qtwebengine
       kdePackages.skanlite
-      kdePackages.phonon-vlc
       kdePackages.ksshaskpass
-      kdePackages.ark
-      kdePackages.kservice
-      kdePackages.kdegraphics-thumbnailers
-      kdePackages.kimageformats
-      kdePackages.qtimageformats
-      kdePackages.ffmpegthumbs
       kdePackages.filelight # disk usage visualiser
       kdePackages.kcalc # calculator
-      kdePackages.gwenview # image viewer
       haruna # KDE video player based on mpv
       kdePackages.ksystemlog
       libreoffice-qt
       kdePackages.isoimagewriter
-      kdePackages.plasma-browser-integration
     ];
     # Online Accounts stores every account through signond, which it expects
     # D-Bus to start on demand. Nothing else puts signond's service file where
@@ -341,6 +331,17 @@ in {
             size = cursorSize;
           };
         };
+        # Plasma's own fixed-width font, which KDE apps without a font setting
+        # of their own follow (KWrite, for one). Left alone it is Hack 10;
+        # this is the font Kate and Konsole are given in their modules.
+        fonts.fixedWidth = {
+          family = "FiraCode Nerd Font Med";
+          pointSize = 10;
+        };
+        # Minutes of idle before the screen locks (Plasma's default is 5).
+        # Locking on wake and the 5-second grace period stay at their
+        # defaults.
+        kscreenlocker.timeout = 3;
         # The pager in the panel below has nothing to show with one desktop,
         # and desktops added by hand do not survive overrideConfig, which
         # resets kwinrc at login. Ctrl+F1..F4 and Meta+Ctrl+Left/Right switch.
