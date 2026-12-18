@@ -204,6 +204,20 @@ in {
           "video/quicktime"
           "video/x-msvideo"
           "video/mpeg"
+          # Audio too: with Elisa excluded above, Haruna, VLC and mpv all
+          # claim these and none was the default. Vorbis and Opus files are
+          # typed by codec, WAV under both its current and its former name.
+          "audio/mpeg"
+          "audio/flac"
+          "audio/ogg"
+          "audio/x-vorbis+ogg"
+          "audio/x-opus+ogg"
+          "audio/mp4"
+          "audio/aac"
+          "audio/vnd.wave"
+          "audio/x-wav"
+          "audio/webm"
+          "audio/x-matroska"
         ] (_: "org.kde.haruna.desktop");
 
       # Override plasma-manager autostart to wait for plasmashell DBus interface

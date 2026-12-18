@@ -137,10 +137,16 @@ in {
           # Because the file is read-only, "set as default" in an app or in
           # System Settings cannot stick, so every default has to be declared.
           # The browser lives here (Chrome is installed with graphical.enable);
-          # viewers for PDF, images, video and folders are in kde.nix.
+          # viewers for PDF, images, video, audio and folders are in kde.nix.
+          # mailto goes to the browser as well: mail is Gmail on the web, and
+          # KMail (installed with KDE PIM on the desktop) would otherwise
+          # take the links. Chrome hands them to Gmail once mail.google.com is
+          # allowed as its email handler (chrome://settings/handlers), which is
+          # part of the Chrome profile, not of this config.
           mimeApps.defaultApplications = lib.genAttrs [
             "x-scheme-handler/http"
             "x-scheme-handler/https"
+            "x-scheme-handler/mailto"
             "text/html"
             "application/xhtml+xml"
           ] (_: "google-chrome.desktop");
