@@ -27,7 +27,8 @@
       # silently ignored.
       "--enable-features=TouchpadOverscrollHistoryNavigation,SmoothScrolling,VaapiIgnoreDriverChecks"
       "--touch-events=enabled"
-      "--force-device-scale-factor=1.25"
+      # No --force-device-scale-factor: Chrome takes its scale from the
+      # display, which Plasma is given in modules/system/kde.nix.
     ];
   desktopFlags =
     baseFlags
