@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  isDarwin,
   ...
 }: let
   inherit (lib) mkIf;
@@ -61,11 +62,19 @@ in {
     # Make neovim available system-wide (root, etc.)
     environment.systemPackages = [pkgs.neovim];
 
-    home-manager.users.${primaryUsername} = {
+    # root gets the same editor as the user. doas keeps EDITOR=nvim and points
+    # HOME at /root (modules/system/security.nix), and root's mc opens files
+    # in $EDITOR, so with no init.lua there root was left in stock modal
+    # neovim. Not on macOS, where root has no Home Manager profile
+    # (hosts/common.nix, which sets one up, is NixOS-only).
+    home-manager.users = lib.genAttrs ([primaryUsername] ++ lib.optional (!isDarwin) "root") (_: {
       catppuccin.nvim.enable = true;
       programs.neovim = {
         enable = true;
         defaultEditor = true;
+        # `vi` and `vim` run this neovim too.
+        viAlias = true;
+        vimAlias = true;
         withRuby = false;
         withPython3 = false;
 
@@ -405,6 +414,6 @@ in {
           vim.keymap.set('i', '<C-e>', '<End>',  opts)
         '';
       };
-    };
+    });
   };
 }

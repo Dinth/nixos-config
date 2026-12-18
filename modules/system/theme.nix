@@ -2,6 +2,7 @@
   config,
   lib,
   isDarwin,
+  catppuccin,
   ...
 }: let
   inherit (lib) mkIf mkOption types;
@@ -92,6 +93,17 @@ in {
       home-manager.users.${primaryUsername}.catppuccin = {
         anki.enable = config.kde.enable or false;
         fcitx5.enable = config.inputMethod.enable or false;
+      };
+      # root's Home Manager profile carries the user's neovim
+      # (modules/apps/neovim), colours included. The primary user gets the
+      # module from the host's configuration.nix.
+      home-manager.users.root = {
+        imports = [catppuccin.homeModules.catppuccin];
+        catppuccin = {
+          inherit (cfg) flavor;
+          enable = true;
+          autoEnable = false;
+        };
       };
     })
   ];
