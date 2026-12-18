@@ -203,6 +203,24 @@ in {
           bindkey '^[OB' down-line-or-beginning-search
           bindkey '^X^E' edit-command-line
 
+          # URLs: a ? & or = typed or pasted as part of a URL is backslash-
+          # quoted on the way in, so `curl https://host/x?a=1&b=2` works
+          # without quotes. The two paste hooks are the known fix for slow
+          # pastes with autosuggestions: while a paste is being inserted they
+          # put the plain quoting function in place of the wrapped one.
+          autoload -Uz url-quote-magic bracketed-paste-magic
+          zle -N self-insert url-quote-magic
+          zle -N bracketed-paste bracketed-paste-magic
+          function _paste_init() {
+            _paste_old_self_insert=''${''${(s.:.)widgets[self-insert]}[2,3]}
+            zle -N self-insert url-quote-magic
+          }
+          function _paste_finish() {
+            zle -N self-insert $_paste_old_self_insert
+          }
+          zstyle ':bracketed-paste-magic' paste-init _paste_init
+          zstyle ':bracketed-paste-magic' paste-finish _paste_finish
+
           # A word ends at a slash: Ctrl+Backspace, Ctrl+Delete and Ctrl+Left/
           # Right work on one path component, not the whole path. (zsh counts
           # every character listed in WORDCHARS as part of a word.)
