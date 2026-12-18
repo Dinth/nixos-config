@@ -809,7 +809,6 @@ in {
               "ShowFullPathInTitlebar" = true;
               "ShowStatusBar" = "FullWidth";
               "ShowToolTips" = true;
-              "UseTabForSwitchingSplitView" = true;
               "ViewPropsTimestamp" = "2025,6,18,13,58,23.231";
             };
             "KFileDialog Settings" = {
