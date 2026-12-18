@@ -79,8 +79,13 @@ in {
       kdePackages.ktorrent
       kdePackages.kdepim-addons
       kdePackages.kompare
+      # Online Accounts in System Settings, used for the Nextcloud account
+      # (see services.dbus.packages below). Its sign-in page is QML that
+      # imports QtWebEngine, which System Settings only finds if the module is
+      # in the system profile.
       kdePackages.kaccounts-providers
       kdePackages.kaccounts-integration
+      kdePackages.qtwebengine
       kdePackages.skanlite
       kdePackages.phonon-vlc
       kdePackages.ksshaskpass
@@ -99,6 +104,16 @@ in {
       kdePackages.isoimagewriter
       kdePackages.plasma-browser-integration
     ];
+    # Online Accounts stores every account through signond, which it expects
+    # D-Bus to start on demand. Nothing else puts signond's service file where
+    # the session bus looks, and adding an account then fails with "The name
+    # is not activatable" (nixpkgs#582991).
+    #
+    # This is the bare daemon: it has the password method the Nextcloud and
+    # ownCloud providers use, but not the OAuth plugin a Google account needs
+    # (not packaged in nixpkgs), and no KWallet backend, so it keeps secrets
+    # in an unencrypted SQLite file under ~/.config/signond.
+    services.dbus.packages = [pkgs.kdePackages.signond];
     # No xdg.portal settings: the plasma6 module installs the KDE, GTK and
     # KWallet portals and points xdg-desktop-portal at plasma-workspace's
     # kde-portals.conf. A portals.conf written from here (xdg.portal.config)
