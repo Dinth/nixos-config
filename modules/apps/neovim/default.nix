@@ -170,6 +170,11 @@ in {
           vim.opt.keymodel   = { 'startsel', 'stopsel' }
           vim.opt.selectmode = { 'key', 'mouse' }
 
+          -- Left at the start of a line goes to the end of the one above, and
+          -- Right at the end to the start of the one below, as in mcedit;
+          -- vim stops at the line ends unless the arrow keys are listed here.
+          vim.opt.whichwrap:append('<,>,[,]')
+
           -- Editing (mirrors mc editor settings: tab=2, fill with spaces)
           vim.opt.tabstop     = 2
           vim.opt.shiftwidth  = 2
