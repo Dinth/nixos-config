@@ -117,9 +117,8 @@ in {
       ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="046d", TAG+="systemd", ENV{SYSTEMD_WANTS}="logid.service"
     '';
 
-    services.libinput.mouse = {
-      accelProfile = "flat";
-      accelSpeed = "0";
-    };
+    # The flat pointer acceleration profile is set in KWin's kcminputrc
+    # (modules/system/kde.nix). services.libinput.mouse only ever wrote Xorg
+    # configuration, and there is no X server here.
   };
 }

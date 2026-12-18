@@ -41,9 +41,9 @@ in {
       #   pamu2fcfg > ~/.config/Yubico/u2f_keys           # touch the key
       #   pamu2fcfg -n >> ~/.config/Yubico/u2f_keys       # optional 2nd/backup key
       # NOTE: security.pam.u2f.enable is the GLOBAL switch — setting it true
-      # attaches pam_u2f to *every* PAM service (login, sddm, the KDE screen
-      # locker, polkit, sshd, …), which forces a key touch to unlock the
-      # screen and interacts badly with KDE's unlock UI. We only want a key
+      # attaches pam_u2f to *every* PAM service (login, plasmalogin, the KDE
+      # screen locker, polkit, sshd, …), which forces a key touch to unlock
+      # the screen and interacts badly with KDE's unlock UI. We only want a key
       # touch for privilege escalation, so leave the global switch off and
       # opt in per-service on doas alone. control/settings still apply to the
       # services that do enable u2f.
