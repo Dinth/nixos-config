@@ -128,6 +128,16 @@ in {
 
           # Passwords live in 1Password; Chrome does not offer to save them.
           PasswordManagerEnabled = false;
+          # Nor does it fill in or offer to save addresses and payment cards,
+          # on any site; 1Password does that as well. AutofillSettings is the
+          # policy for it since Chrome 154 (AutofillAddressEnabled and
+          # AutofillCreditCardEnabled are deprecated).
+          AutofillSettings = [
+            {
+              url_pattern = "*";
+              blocked_types = ["contact_info" "payments"];
+            }
+          ];
           # No usage or crash reports to Google, no promotional content.
           MetricsReportingEnabled = false;
           PromotionsEnabled = false;
