@@ -28,6 +28,12 @@ in {
             ".DS_Store"
             "*.swp"
             "*~"
+            # The two lines Claude Code keeps in this file. It wrote them as a
+            # regular file in place of the link, which the next Home Manager
+            # activation then had to move out of the way; with them here it
+            # has nothing to add.
+            "**/.claude/settings.local.json"
+            "**/.claude/.cc-writes/"
           ];
           settings = {
             # Pushes to an https remote go over SSH (the key, not a token);

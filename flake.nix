@@ -311,6 +311,10 @@
               useGlobalPkgs = true;
               useUserPackages = true;
               backupFileExtension = "backup";
+              # A file a program wrote where Home Manager now links one is moved to
+              # <name>.backup. Without this an older .backup of the same name aborts
+              # the whole activation ("would be clobbered"), and with it the rebuild.
+              overwriteBackup = true;
               sharedModules = [plasma-manager.homeModules.plasma-manager agenix.homeManagerModules.default];
             };
           }
@@ -341,6 +345,10 @@
               useGlobalPkgs = true;
               useUserPackages = true;
               backupFileExtension = "backup";
+              # A file a program wrote where Home Manager now links one is moved to
+              # <name>.backup. Without this an older .backup of the same name aborts
+              # the whole activation ("would be clobbered"), and with it the rebuild.
+              overwriteBackup = true;
               sharedModules = [agenix.homeManagerModules.default];
             };
           }
@@ -369,6 +377,10 @@
               useGlobalPkgs = true;
               useUserPackages = true;
               backupFileExtension = "backup";
+              # A file a program wrote where Home Manager now links one is moved to
+              # <name>.backup. Without this an older .backup of the same name aborts
+              # the whole activation ("would be clobbered"), and with it the rebuild.
+              overwriteBackup = true;
               sharedModules = [plasma-manager.homeModules.plasma-manager agenix.homeManagerModules.default];
             };
           }
@@ -486,6 +498,10 @@
               useGlobalPkgs = true;
               useUserPackages = true;
               backupFileExtension = "backup";
+              # A file a program wrote where Home Manager now links one is moved to
+              # <name>.backup. Without this an older .backup of the same name aborts
+              # the whole activation ("would be clobbered"), and with it the rebuild.
+              overwriteBackup = true;
               sharedModules = [agenix.homeManagerModules.default];
             };
           }
