@@ -388,8 +388,8 @@
       michal-surface-go = self.nixosConfigurations.michal-surface-go.config.system.build.toplevel;
       r230-nixos = self.nixosConfigurations.r230-nixos.config.system.build.toplevel;
       # The Mac can't be built here, and its toplevel can't even be fully
-      # evaluated: catppuccin's palette and zsh's vivid LS_COLORS are
-      # import-from-derivation, so they need an aarch64-darwin builder.
+      # evaluated: catppuccin's palette is import-from-derivation, so it
+      # needs an aarch64-darwin builder.
       # Evaluating the rest still runs the module system's option checks, so a
       # NixOS-only option leaking into a shared module (or a package broken
       # on Darwin) fails here before anyone runs darwin-rebuild. Context is
@@ -407,8 +407,11 @@
         # Everything below is forced except what reaches the IFD above:
         # hm-session-vars.sh, ~/.zshenv and ~/.zprofile (which source it; the
         # latter since Home Manager 26.11, for login shells) and the fonts
-        # marker carry the palette or LS_COLORS, and these activation steps
-        # and the per-user profile bundle the whole Home Manager generation.
+        # marker carry the palette, and these activation steps and the
+        # per-user profile bundle the whole Home Manager generation.
+        # (hm-session-vars.sh was also left out for zsh's LS_COLORS, which is
+        # no longer IFD; whether it and the two zsh files can be forced now
+        # has not been tried.)
         ifd = {
           hmPackages = ["hm-session-vars.sh"];
           hmFiles = ["./.zshenv" "./.zprofile" "Library/Fonts/.home-manager-fonts-version"];

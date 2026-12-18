@@ -64,6 +64,13 @@ in {
           "--preview '${getExe pkgs.eza} --tree --level=2 --color=always --icons=always --group-directories-first {} | head -200'"
         ];
       };
+      # fzf-git: inside a repository, Ctrl+G and a second key pick git objects
+      # with fzf (previewed) and put them on the command line. Ctrl+G B
+      # branches, H commit hashes, T tags, F changed files, S stashes,
+      # R remotes, L reflog, W worktrees, E any ref; Ctrl+G ? lists them.
+      programs.zsh.initContent = ''
+        source ${pkgs.fzf-git-sh}/share/fzf-git-sh/fzf-git.sh
+      '';
     };
   };
 }

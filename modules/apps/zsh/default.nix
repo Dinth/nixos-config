@@ -36,11 +36,18 @@ in {
     home-manager.users.${primaryUsername} = {config, ...}: {
       # On PATH as well as sourced below: the functions it defines call it.
       home.packages = [pkgs.nix-your-shell];
-      home.sessionVariables.LS_COLORS = lib.removeSuffix "\n" (builtins.readFile (
-        pkgs.runCommand "generate-ls-colors" {} ''
+      # Catppuccin file-type colours for ls, eza, fd and the completion list.
+      # vivid writes them to a store file when the system is built, and the
+      # session reads that file: Home Manager puts the value in double quotes,
+      # so the $(...) runs when the session variables are loaded. Reading the
+      # file during evaluation instead (builtins.readFile) meant every
+      # evaluation first had to build vivid's output, on a builder for the
+      # target platform.
+      home.sessionVariables.LS_COLORS = let
+        lsColors = pkgs.runCommand "ls-colors-catppuccin-${themeFlavor}" {} ''
           ${getExe pkgs.vivid} generate catppuccin-${themeFlavor} > $out
-        ''
-      ));
+        '';
+      in "$(${getExe' pkgs.coreutils "cat"} ${lsColors})";
       programs.zsh = {
         enable = true;
         # Keep zsh dotfiles in $HOME (legacy behaviour). The default flips to
@@ -58,6 +65,16 @@ in {
           {
             name = "fzf-tab";
             src = "${pkgs.zsh-fzf-tab}/share/fzf-tab";
+          }
+          # An opening quote or bracket also inserts the closing one, with the
+          # cursor between them; typing the closing one steps over it, and
+          # Backspace inside an empty pair removes both. It takes Ctrl+H for
+          # that as well, which the bindkey in initContent (sourced later)
+          # takes back for deleting a word.
+          {
+            name = "zsh-autopair";
+            src = "${pkgs.zsh-autopair}/share/zsh/zsh-autopair";
+            file = "autopair.zsh";
           }
         ];
 

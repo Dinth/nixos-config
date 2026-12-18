@@ -45,7 +45,7 @@ Host configs branch on `machineType` via `config.specialArgs.machineType`.
 - Linux-only modules are excluded via the import lists (`modules/default.nix`, `modules/apps/default.nix`, `modules/system/default.nix`); `hardware/` and `services/` are never imported on macOS.
 - Shared modules branch with `lib.optionalAttrs isDarwin` / `(!isDarwin)` (never `mkIf pkgs.stdenv.isDarwin`: `pkgs` in that position recurses), and read toggles from Linux-only modules as `config.<mod>.enable or false`.
 - Determinate owns the Nix daemon on macOS (`nix.enable = false`); Nix settings go to `determinateNix.customSettings`, not `nix.settings` — see `modules/system/nix.nix`.
-- `system.build.toplevel` can't be fully evaluated on Linux (catppuccin palette and zsh's vivid LS_COLORS are import-from-derivation), so the eval check forces everything except those.
+- `system.build.toplevel` can't be fully evaluated on Linux (the catppuccin palette is import-from-derivation), so the eval check forces everything except those.
 
 ### Module Layout
 

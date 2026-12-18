@@ -58,8 +58,12 @@ in {
             # and restoring that exact command would point at a store path
             # that may have been collected. ~ matches nvim anywhere in the
             # command line; ->nvim restores it as plain `nvim`.
+            # Pane contents: what was on screen in each pane, scrollback
+            # included, is saved too and put back on restore, so a restored
+            # session shows where things were left instead of empty prompts.
             extraConfig = ''
               set -g @resurrect-processes '"~nvim->nvim"'
+              set -g @resurrect-capture-pane-contents 'on'
             '';
           }
           {
@@ -82,6 +86,9 @@ in {
           bind c new-window -c "#{pane_current_path}"
           bind '"' split-window -v -c "#{pane_current_path}"
           bind % split-window -h -c "#{pane_current_path}"
+          # prefix g: lazygit for the current pane's repository in a popup
+          # over the window; quitting lazygit closes it.
+          bind g display-popup -E -w 90% -h 90% -d "#{pane_current_path}" ${lib.getExe pkgs.lazygit}
           # vi keys in copy mode (prefix [): v starts a selection, Ctrl-v
           # switches it to a rectangle, y copies and leaves. Set here rather
           # than with keyMode = "vi", which would also put the tmux command
